@@ -4,3 +4,15 @@
   entry: agent-preflight check -path . -fail-on error
   language: golang
   pass_filenames: false
+- id: agent-preflight-trust
+  name: Agent Preflight trust review
+  description: Review MCP trust, tool poisoning and schema drift since a baseline
+  entry: agent-preflight trust -path . -baseline .agent-trust.json -fail-on error
+  language: golang
+  pass_filenames: false
+- id: agent-preflight-artifacts
+  name: Agent Preflight artifact scan
+  description: Scan local AI tool data for secrets and PII with masked previews
+  entry: agent-preflight artifacts -fail-on any
+  language: golang
+  pass_filenames: false

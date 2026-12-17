@@ -24,7 +24,7 @@ type EgressReport struct {
 
 // BuildEgress derives network destinations and sensitive egress paths.
 func BuildEgress(graph CapabilityGraph) EgressReport {
-	report := EgressReport{Target: graph.Target}
+	report := EgressReport{Target: graph.Target, Hosts: []EgressHost{}}
 	byHost := map[string]*EgressHost{}
 	for _, server := range graph.Servers {
 		sensitive := len(server.SensitivePaths) > 0 || len(server.BroadRoots) > 0

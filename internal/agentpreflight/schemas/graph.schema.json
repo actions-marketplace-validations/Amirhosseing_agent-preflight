@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://amirhosseing.github.io/agent-preflight/schemas/graph.schema.json",
+  "title": "Agent Preflight capability graph",
+  "type": "object",
+  "required": ["target", "files", "servers", "risks"],
+  "properties": {
+    "target": {"type": "string"},
+    "files": {"type": "array", "items": {"type": "string"}},
+    "servers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "file", "transport", "pinned", "exec"],
+        "properties": {
+          "name": {"type": "string"},
+          "file": {"type": "string"},
+          "transport": {"enum": ["stdio", "remote"]},
+          "command": {"type": "string"},
+          "spec": {"type": "string"},
+          "pinned": {"type": "boolean"},
+          "auto_approve": {"type": "string"},
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["path", "writable"],
+              "properties": {"path": {"type": "string"}, "writable": {"type": "boolean"}}
+            }
+          },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["host"],
+              "properties": {
+                "host": {"type": "string"},
+                "port": {"type": "integer", "minimum": 0, "maximum": 65535},
+                "scheme": {"type": "string"}
+              }
+            }
+          },
+          "secret_keys": {"type": "array", "items": {"type": "string"}},
+          "broad_roots": {"type": "array", "items": {"type": "string"}},
+          "sensitive_paths": {"type": "array", "items": {"type": "string"}},
+          "resolved_env": {"type": "array", "items": {"type": "string"}},
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name"],
+              "properties": {"name": {"type": "string"}, "description": {"type": "string"}}
+            }
+          },
+          "exec": {"type": "boolean"}
+        }
+      }
+    },
+    "hooks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["file", "event", "command"],
+        "properties": {
+          "file": {"type": "string"},
+          "event": {"type": "string"},
+          "matcher": {"type": "string"},
+          "command": {"type": "string"}
+        }
+      }
+    },
+    "risks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["severity", "rule", "message"],
+        "properties": {
+          "severity": {"enum": ["error", "warning", "note"]},
+          "rule": {"type": "string", "pattern": "^graph/"},
+          "server": {"type": "string"},
+          "message": {"type": "string"}
+        }
+      }
+    }
+  }
+}

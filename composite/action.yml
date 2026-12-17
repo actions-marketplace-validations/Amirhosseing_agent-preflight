@@ -1,11 +1,15 @@
 name: Agent Preflight Security (composite)
-description: Run Agent Preflight without Docker on any GitHub runner and optionally post a sticky pull request summary
+description: Run any Agent Preflight command without Docker on any GitHub runner and post a sticky pull request summary for every mode
 author: Amir Ghasemi
 branding:
   icon: shield
   color: blue
 
 inputs:
+  command:
+    description: "Subcommand to run: check, graph, inventory, trust, egress, artifacts, policy or fix"
+    required: false
+    default: "check"
   path:
     description: Repository, directory or config file to scan
     required: false
@@ -15,23 +19,87 @@ inputs:
     required: false
     default: "false"
   baseline:
-    description: Optional JSON baseline of accepted findings
+    description: Baseline file (accepted findings for check, trust baseline for trust, graph JSON baseline for graph -diff)
     required: false
     default: ""
   fail-on:
     description: Exit non-zero on findings at or above this severity (error, warning, note, none)
     required: false
     default: "error"
+  format:
+    description: Report format for the selected command
+    required: false
+    default: ""
+  output:
+    description: Write the rendered report or policy to this file
+    required: false
+    default: ""
   sarif-output:
     description: Path for the SARIF report; empty to skip
     required: false
     default: "agent-preflight.sarif"
+  diff:
+    description: "Baseline for graph/inventory -diff, or true for trust -diff against baseline"
+    required: false
+    default: ""
+  assert:
+    description: Comma-separated policy assertions for graph
+    required: false
+    default: ""
+  policy:
+    description: Organization policy file for graph -policy or policy -config
+    required: false
+    default: ""
+  online:
+    description: "Explicitly allow registry lookups for trust -online (network access)"
+    required: false
+    default: "false"
+  resolve:
+    description: "Explicitly allow DNS lookups for egress -resolve"
+    required: false
+    default: "false"
+  namespace:
+    description: Namespace for egress cilium/k8s policies
+    required: false
+    default: "default"
+  selector:
+    description: Comma-separated key=value pod labels for egress policies
+    required: false
+    default: ""
+  fix-write:
+    description: Apply fixes instead of the default dry run (fix command only)
+    required: false
+    default: "false"
+  artifact-path:
+    description: Comma-separated directories for artifacts
+    required: false
+    default: ""
+  include:
+    description: Comma-separated path globs to include (artifacts)
+    required: false
+    default: ""
+  exclude:
+    description: Comma-separated path globs to skip
+    required: false
+    default: ""
+  no-pii:
+    description: Report secrets only and skip PII patterns (artifacts)
+    required: false
+    default: "false"
+  changed-only:
+    description: Only scan files changed in git
+    required: false
+    default: "false"
+  since:
+    description: "Git ref for changed-only (default: working tree)"
+    required: false
+    default: ""
   github-summary:
     description: Append a Markdown summary to the GitHub step summary
     required: false
     default: "true"
   github-output:
-    description: Expose finding counts as Action outputs
+    description: Expose finding counts and the exit code as Action outputs
     required: false
     default: "true"
   annotations:
@@ -42,45 +110,39 @@ inputs:
     description: Succeed when no configuration is found
     required: false
     default: "false"
-  exclude:
-    description: Comma-separated path globs to skip
-    required: false
-    default: ""
-  changed-only:
-    description: Only scan files changed in git
-    required: false
-    default: "false"
-  since:
-    description: "Git ref for changed-only (default: working tree)"
-    required: false
-    default: ""
   comment:
-    description: Post or update a sticky pull request comment with the report
+    description: Post or update a sticky pull request comment with the rendered report
     required: false
     default: "false"
 
 outputs:
   findings:
-    description: Number of remaining findings
+    description: Number of remaining findings (check)
     value: ${{ steps.scan.outputs.findings }}
   errors:
-    description: Number of error-severity findings
+    description: Number of error-severity findings (check)
     value: ${{ steps.scan.outputs.errors }}
   warnings:
-    description: Number of warning-severity findings
+    description: Number of warning-severity findings (check)
     value: ${{ steps.scan.outputs.warnings }}
   notes:
-    description: Number of note-severity findings
+    description: Number of note-severity findings (check)
     value: ${{ steps.scan.outputs.notes }}
   files:
-    description: Number of scanned files
+    description: Number of configuration files inspected (check)
     value: ${{ steps.scan.outputs.files }}
   sarif-file:
-    description: Path to the SARIF report
+    description: Path to the SARIF report when the command wrote one
     value: ${{ steps.scan.outputs.sarif-file }}
   exit-code:
     description: Agent Preflight exit code (0, 1 or 2)
     value: ${{ steps.scan.outputs.exit-code }}
+  command:
+    description: Command that was executed
+    value: ${{ steps.scan.outputs.command }}
+  report-file:
+    description: Path to the rendered Markdown report
+    value: ${{ steps.scan.outputs.report-file }}
 
 runs:
   using: composite
@@ -114,36 +176,63 @@ runs:
       shell: bash
       continue-on-error: true
       env:
+        INPUT_COMMAND: ${{ inputs.command }}
         INPUT_PATH: ${{ inputs.path }}
         INPUT_HOME: ${{ inputs.home }}
         INPUT_BASELINE: ${{ inputs.baseline }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_OUTPUT: ${{ inputs.output }}
         INPUT_SARIF_OUTPUT: ${{ inputs.sarif-output }}
+        INPUT_DIFF: ${{ inputs.diff }}
+        INPUT_ASSERT: ${{ inputs.assert }}
+        INPUT_POLICY: ${{ inputs.policy }}
+        INPUT_ONLINE: ${{ inputs.online }}
+        INPUT_RESOLVE: ${{ inputs.resolve }}
+        INPUT_NAMESPACE: ${{ inputs.namespace }}
+        INPUT_SELECTOR: ${{ inputs.selector }}
+        INPUT_FIX_WRITE: ${{ inputs.fix-write }}
+        INPUT_ARTIFACT_PATH: ${{ inputs.artifact-path }}
+        INPUT_INCLUDE: ${{ inputs.include }}
+        INPUT_EXCLUDE: ${{ inputs.exclude }}
+        INPUT_NO_PII: ${{ inputs.no-pii }}
+        INPUT_CHANGED_ONLY: ${{ inputs.changed-only }}
+        INPUT_SINCE: ${{ inputs.since }}
         INPUT_GITHUB_SUMMARY: ${{ inputs.github-summary }}
         INPUT_GITHUB_OUTPUT: ${{ inputs.github-output }}
         INPUT_ANNOTATIONS: ${{ inputs.annotations }}
         INPUT_ALLOW_EMPTY: ${{ inputs.allow-empty }}
-        INPUT_EXCLUDE: ${{ inputs.exclude }}
-        INPUT_CHANGED_ONLY: ${{ inputs.changed-only }}
-        INPUT_SINCE: ${{ inputs.since }}
+        AGENT_PREFLIGHT_REPORT: ${{ runner.temp }}/agent-preflight-report.md
       run: |
         set -uo pipefail
-        report="$RUNNER_TEMP/agent-preflight-report.md"
-        args=(-path "$INPUT_PATH" -format markdown -fail-on "$INPUT_FAIL_ON")
-        if [ "$INPUT_HOME" = "true" ]; then args+=(-home); fi
-        if [ -n "${INPUT_BASELINE:-}" ]; then args+=(-baseline "${INPUT_BASELINE:-}"); fi
-        if [ -n "${INPUT_SARIF_OUTPUT:-}" ]; then args+=(-sarif-output "${INPUT_SARIF_OUTPUT:-}"); fi
-        if [ "$INPUT_ANNOTATIONS" = "true" ]; then args+=(-annotations); fi
-        if [ "$INPUT_ALLOW_EMPTY" = "true" ]; then args+=(-allow-empty); fi
-        if [ -n "${INPUT_EXCLUDE:-}" ]; then args+=(-exclude "$INPUT_EXCLUDE"); fi
-        if [ "$INPUT_CHANGED_ONLY" = "true" ]; then args+=(-changed-only); fi
-        if [ -n "${INPUT_SINCE:-}" ]; then args+=(-since "$INPUT_SINCE"); fi
-        if [ "$INPUT_GITHUB_SUMMARY" = "true" ]; then args+=(-github-summary); fi
-        if [ "$INPUT_GITHUB_OUTPUT" = "true" ]; then args+=(-github-output); fi
-        agent-preflight check "${args[@]}" > "$report"
+        args=(action -command="$INPUT_COMMAND" -path="$INPUT_PATH" -report="$AGENT_PREFLIGHT_REPORT")
+        # The report feeds a sticky PR comment, so default to Markdown for check.
+        if [ "${INPUT_COMMAND:-check}" = "check" ] && [ -z "${INPUT_FORMAT:-}" ]; then
+          args+=(-format=markdown)
+        elif [ -n "${INPUT_FORMAT:-}" ]; then
+          args+=(-format="$INPUT_FORMAT")
+        fi
+        if [ -n "${INPUT_OUTPUT:-}" ]; then args+=(-output="$INPUT_OUTPUT"); fi
+        if [ -n "${INPUT_BASELINE:-}" ]; then args+=(-baseline="$INPUT_BASELINE"); fi
+        if [ -n "${INPUT_FAIL_ON:-}" ]; then args+=(-fail-on="$INPUT_FAIL_ON"); fi
+        if [ -n "${INPUT_SARIF_OUTPUT:-}" ]; then args+=(-sarif-output="$INPUT_SARIF_OUTPUT"); fi
+        if [ -n "${INPUT_DIFF:-}" ]; then args+=(-diff="$INPUT_DIFF"); fi
+        if [ -n "${INPUT_ASSERT:-}" ]; then args+=(-assert="$INPUT_ASSERT"); fi
+        if [ -n "${INPUT_POLICY:-}" ]; then args+=(-policy="$INPUT_POLICY"); fi
+        if [ -n "${INPUT_NAMESPACE:-}" ]; then args+=(-namespace="$INPUT_NAMESPACE"); fi
+        if [ -n "${INPUT_SELECTOR:-}" ]; then args+=(-selector="$INPUT_SELECTOR"); fi
+        if [ -n "${INPUT_ARTIFACT_PATH:-}" ]; then args+=(-artifact-path="$INPUT_ARTIFACT_PATH"); fi
+        if [ -n "${INPUT_INCLUDE:-}" ]; then args+=(-include="$INPUT_INCLUDE"); fi
+        if [ -n "${INPUT_EXCLUDE:-}" ]; then args+=(-exclude="$INPUT_EXCLUDE"); fi
+        if [ -n "${INPUT_SINCE:-}" ]; then args+=(-since="$INPUT_SINCE"); fi
+        args+=(-home="$INPUT_HOME" -online="$INPUT_ONLINE" -resolve="$INPUT_RESOLVE" -fix-write="$INPUT_FIX_WRITE" -no-pii="$INPUT_NO_PII" -changed-only="$INPUT_CHANGED_ONLY" -github-summary="$INPUT_GITHUB_SUMMARY" -github-output="$INPUT_GITHUB_OUTPUT" -annotations="$INPUT_ANNOTATIONS" -allow-empty="$INPUT_ALLOW_EMPTY")
+        agent-preflight "${args[@]}"
         code=$?
-        cat "$report"
+        # The CLI already writes findings/errors/warnings/notes/files/sarif-file to
+        # GITHUB_OUTPUT when -github-output is set; add the action-level fields.
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        echo "command=$INPUT_COMMAND" >> "$GITHUB_OUTPUT"
+        echo "report-file=$AGENT_PREFLIGHT_REPORT" >> "$GITHUB_OUTPUT"
         exit $code
     - name: Comment on pull request
       if: always() && inputs.comment == 'true' && github.event.pull_request.number != ''
@@ -152,10 +241,19 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
+        REPORT_FILE: ${{ runner.temp }}/agent-preflight-report.md
       run: |
+        if [ ! -s "$REPORT_FILE" ]; then
+          echo "No report to comment." >&2
+          exit 0
+        fi
         body="$RUNNER_TEMP/agent-preflight-comment.md"
-        printf '<!-- agent-preflight-report -->\n\n' > "$body"
-        cat "$RUNNER_TEMP/agent-preflight-report.md" >> "$body"
+        if grep -q '<!-- agent-preflight-report -->' "$REPORT_FILE"; then
+          cp "$REPORT_FILE" "$body"
+        else
+          printf '<!-- agent-preflight-report -->\n\n' > "$body"
+          cat "$REPORT_FILE" >> "$body"
+        fi
         id="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --jq '.[] | select(.body | contains("<!-- agent-preflight-report -->")) | .id' | head -n1)"
         if [ -n "$id" ]; then
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f "body=$(cat "$body")" >/dev/null

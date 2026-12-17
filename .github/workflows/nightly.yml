@@ -27,3 +27,19 @@ jobs:
         run: staticcheck ./...
       - name: Doctor
         run: go run ./cmd/agent-preflight doctor -path . -format text
+      - name: Planning artifacts stay healthy
+        run: |
+          go run ./cmd/agent-preflight graph -path . -format json -output "$RUNNER_TEMP/graph.json" -fail-on none
+          go run ./cmd/agent-preflight graph -path examples/risky -assert no-broad-roots -format json -fail-on none || true
+          go run ./cmd/agent-preflight inventory -path . -format cyclonedx -output "$RUNNER_TEMP/bom.json"
+          go run ./cmd/agent-preflight inventory -path . -format spdx -output "$RUNNER_TEMP/bom.spdx.json"
+          go run ./cmd/agent-preflight trust -path examples/risky -fail-on none -format json -output "$RUNNER_TEMP/trust.json"
+          for format in cilium allowlist envoy squid nginx k8s aws-firewall aws-sg rego smoke; do
+            go run ./cmd/agent-preflight egress -path examples/risky -format "$format" > /dev/null
+          done
+          go run ./cmd/agent-preflight fix -path examples/risky -format diff || true
+          go run ./cmd/agent-preflight policy -path examples/policy -format evidence > "$RUNNER_TEMP/evidence.json"
+          go run ./cmd/agent-preflight policy -path examples/policy -format sarif > /dev/null || true
+          for name in graph inventory trust egress policy; do
+            go run ./cmd/agent-preflight schema "$name" | python3 -m json.tool > /dev/null
+          done

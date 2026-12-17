@@ -1,0 +1,56 @@
+// Jenkins pipeline: offline agent/MCP preflight gate.
+//
+// The scan itself performs no network access. Only the install step downloads
+// the pinned release binary.
+
+pipeline {
+  agent any
+
+  environment {
+    AGENT_PREFLIGHT_BIN = "${env.WORKSPACE_TMP}/agent-preflight-bin"
+    AGENT_PREFLIGHT_VERSION = "1.0.0"
+  }
+
+  stages {
+    stage('Install') {
+      steps {
+        sh '''
+          set -e
+          mkdir -p "$AGENT_PREFLIGHT_BIN"
+          curl -fsSL https://raw.githubusercontent.com/Amirhosseing/agent-preflight/main/scripts/install.sh \
+            | AGENT_PREFLIGHT_INSTALL_DIR="$AGENT_PREFLIGHT_BIN" AGENT_PREFLIGHT_VERSION="$AGENT_PREFLIGHT_VERSION" sh
+          "$AGENT_PREFLIGHT_BIN/agent-preflight" version
+        '''
+      }
+    }
+
+    stage('Preflight') {
+      steps {
+        script {
+          env.PATH = "${env.AGENT_PREFLIGHT_BIN}:${env.PATH}"
+          def code = sh(
+            returnStatus: true,
+            script: '''
+              agent-preflight check -path . -fail-on error -format sarif -output agent-preflight.sarif
+            '''
+          )
+          sh '''
+            agent-preflight graph -path . -format markdown -output agent-graph.md || true
+            agent-preflight inventory -path . -format cyclonedx -output ai-bom.cdx.json || true
+            agent-preflight policy -path . -config .agent-policy.yaml -format markdown -output evidence.md || true
+          '''
+          archiveArtifacts artifacts: 'agent-preflight.sarif, agent-graph.md, ai-bom.cdx.json, evidence.md', allowEmptyArchive: true
+          if (code != 0) {
+            error "agent-preflight reported findings at or above -fail-on (exit ${code})"
+          }
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      archiveArtifacts artifacts: 'agent-preflight.sarif, agent-graph.md, ai-bom.cdx.json, evidence.md', allowEmptyArchive: true
+    }
+  }
+}

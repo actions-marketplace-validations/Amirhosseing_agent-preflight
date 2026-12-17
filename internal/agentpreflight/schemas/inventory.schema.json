@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://amirhosseing.github.io/agent-preflight/schemas/inventory.schema.json",
+  "title": "Agent Preflight AI inventory",
+  "type": "object",
+  "required": ["target", "files", "clients", "servers", "models"],
+  "properties": {
+    "target": {"type": "string"},
+    "files": {"type": "array", "items": {"type": "string"}},
+    "clients": {"type": "array", "items": {"type": "string"}},
+    "models": {"type": "array", "items": {"type": "string"}},
+    "datasets": {"type": "array", "items": {"type": "string"}},
+    "tools": {"type": "array", "items": {"type": "string"}},
+    "servers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "file", "transport", "pinned"],
+        "properties": {
+          "name": {"type": "string"},
+          "file": {"type": "string"},
+          "transport": {"enum": ["stdio", "remote"]},
+          "command": {"type": "string"},
+          "spec": {"type": "string"},
+          "spec_kind": {"type": "string"},
+          "url": {"type": "string"},
+          "pinned": {"type": "boolean"},
+          "args": {"type": "array", "items": {"type": "string"}},
+          "env_keys": {"type": "array", "items": {"type": "string"}},
+          "header_keys": {"type": "array", "items": {"type": "string"}},
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name"],
+              "properties": {"name": {"type": "string"}, "description": {"type": "string"}}
+            }
+          }
+        }
+      }
+    }
+  }
+}

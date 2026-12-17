@@ -183,3 +183,291 @@ Hooks and apiKeyHelper commands that fetch from the network, decode base64 into 
 permissions.additionalDirectories entries rooted at /, /*, $HOME, ~ or a drive root extend agent file access to the whole host; list only the directories the agent needs.
 
 **Reference:** Claude Code settings permissions documentation; OWASP Agentic AI least privilege
+
+## graph/credential-exfiltration
+
+**Severity:** error  
+**Title:** Sensitive paths reachable with egress
+
+A server can read sensitive files such as SSH, cloud or key material and also reach the network, creating a credential exfiltration path.
+
+**Reference:** Capability graph
+
+## graph/broad-root-with-egress
+
+**Severity:** warning  
+**Title:** Broad filesystem root with egress
+
+A server is granted a broad filesystem root and network access.
+
+**Reference:** Capability graph
+
+## graph/unpinned-with-credentials
+
+**Severity:** warning  
+**Title:** Unpinned server receives credentials
+
+A server launched without an exact pin receives credential-like environment variables or headers.
+
+**Reference:** Capability graph
+
+## graph/auto-approved-egress
+
+**Severity:** error  
+**Title:** Auto-approved tools with egress
+
+A server auto-approves every tool and can reach the network, allowing unconfirmed outbound actions.
+
+**Reference:** Capability graph
+
+## graph/plaintext-egress
+
+**Severity:** warning  
+**Title:** Plaintext remote egress
+
+A server sends traffic to a non-loopback host over plain http.
+
+**Reference:** Capability graph
+
+## graph/exec-with-secrets
+
+**Severity:** warning  
+**Title:** Executable server with credentials and egress
+
+A server that executes local commands holds credentials and can reach the network.
+
+**Reference:** Capability graph
+
+## graph/hook-shell-command
+
+**Severity:** warning  
+**Title:** Hook runs a shell command
+
+An agent hook executes a shell command that can change files, run tools or reach the network without confirmation.
+
+**Reference:** Capability graph
+
+## graph/hook-network
+
+**Severity:** error  
+**Title:** Hook reaches the network
+
+An agent hook command invokes a network client or references a remote URL.
+
+**Reference:** Capability graph
+
+## graph/hook-sensitive-path
+
+**Severity:** error  
+**Title:** Hook reads credential paths
+
+An agent hook command references SSH, cloud or other credential paths.
+
+**Reference:** Capability graph
+
+## trust/hidden-unicode
+
+**Severity:** error  
+**Title:** Hidden Unicode in config
+
+Config contains invisible, bidi or tag characters that can hide instructions.
+
+**Reference:** Trust review
+
+## trust/tool-poisoning
+
+**Severity:** error  
+**Title:** Instruction-like tool metadata
+
+Tool descriptions or instructions contain phrases associated with prompt injection or exfiltration.
+
+**Reference:** Trust review
+
+## trust/unpinned-source
+
+**Severity:** warning  
+**Title:** Unpinned launch source
+
+A server launches a package or image without an exact pin.
+
+**Reference:** Trust review
+
+## trust/untrusted-source
+
+**Severity:** warning  
+**Title:** Untrusted launch source
+
+A server installs from a git, tarball, file or alternative registry source.
+
+**Reference:** Trust review
+
+## trust/dynamic-execution
+
+**Severity:** error  
+**Title:** Dynamic or shell-wrapped execution
+
+A server launches dynamically interpreted code or wraps the command in a shell.
+
+**Reference:** Trust review
+
+## trust/remote-unauthenticated
+
+**Severity:** warning  
+**Title:** Remote server without visible authentication
+
+A remote MCP server has no visible authentication header or OAuth reference.
+
+**Reference:** Trust review
+
+## trust/schema-new
+
+**Severity:** warning  
+**Title:** New server since trust baseline
+
+A server is present that was not in the trust baseline.
+
+**Reference:** Trust review
+
+## trust/schema-drift
+
+**Severity:** warning  
+**Title:** Server definition drifted
+
+A server definition hash differs from the trust baseline.
+
+**Reference:** Trust review
+
+## trust/schema-removed
+
+**Severity:** note  
+**Title:** Server removed since trust baseline
+
+A server recorded in the trust baseline is no longer configured.
+
+**Reference:** Trust review
+
+## trust/online-no-provenance
+
+**Severity:** warning  
+**Title:** No registry provenance
+
+The package registry reports no provenance attestation for this version.
+
+**Reference:** Trust review --online
+
+## trust/online-unverified
+
+**Severity:** note  
+**Title:** Registry lookup failed
+
+The online provenance lookup did not complete for this package.
+
+**Reference:** Trust review --online
+
+## trust/online-version-missing
+
+**Severity:** error  
+**Title:** Version missing from registry
+
+The pinned version does not exist in the public registry.
+
+**Reference:** Trust review --online
+
+## trust/online-publisher-changed
+
+**Severity:** warning  
+**Title:** Publisher changed since baseline
+
+The registry publisher differs from the one recorded in the trust baseline.
+
+**Reference:** Trust review --online
+
+## assert/no-agent-reads-ssh
+
+**Severity:** error  
+**Title:** Policy assertion: no credential paths
+
+Assertion failed: a server can read SSH, cloud or credential paths.
+
+**Reference:** Policy assertions
+
+## assert/only-approved-registries
+
+**Severity:** error  
+**Title:** Policy assertion: approved registries only
+
+Assertion failed: a server uses a package registry or host outside the approved list.
+
+**Reference:** Policy assertions
+
+## assert/no-broad-roots
+
+**Severity:** error  
+**Title:** Policy assertion: no broad roots
+
+Assertion failed: a server is granted a broad filesystem root.
+
+**Reference:** Policy assertions
+
+## assert/no-plain-http
+
+**Severity:** error  
+**Title:** Policy assertion: no plaintext egress
+
+Assertion failed: a server uses plain http for non-loopback traffic.
+
+**Reference:** Policy assertions
+
+## assert/no-unpinned
+
+**Severity:** error  
+**Title:** Policy assertion: pinned launches only
+
+Assertion failed: a server package or image is not pinned.
+
+**Reference:** Policy assertions
+
+## assert/no-auto-approve
+
+**Severity:** error  
+**Title:** Policy assertion: no auto-approval
+
+Assertion failed: a server auto-approves its tools.
+
+**Reference:** Policy assertions
+
+## egress/sensitive-egress
+
+**Severity:** warning  
+**Title:** Sensitive data egress path
+
+A host is reachable from a server that has sensitive filesystem access.
+
+**Reference:** Egress analysis
+
+## policy/disallowed-registry
+
+**Severity:** error  
+**Title:** Disallowed registry
+
+Org policy disallows the package registry or image source used by this server.
+
+**Reference:** Org policy
+
+## policy/disallowed-host
+
+**Severity:** error  
+**Title:** Disallowed remote host
+
+Org policy disallows the remote host that this MCP server connects to.
+
+**Reference:** Org policy
+
+## policy/banned-capability
+
+**Severity:** error  
+**Title:** Banned capability
+
+Org policy bans a capability granted to this server.
+
+**Reference:** Org policy

@@ -158,5 +158,261 @@
     "default_severity": "warning",
     "reference": "Claude Code settings permissions documentation; OWASP Agentic AI least privilege",
     "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#agentbroad-additional-directories"
+  },
+  {
+    "id": "graph/credential-exfiltration",
+    "title": "Sensitive paths reachable with egress",
+    "description": "A server can read sensitive files such as SSH, cloud or key material and also reach the network, creating a credential exfiltration path.",
+    "default_severity": "error",
+    "reference": "Capability graph",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#graphcredential-exfiltration"
+  },
+  {
+    "id": "graph/broad-root-with-egress",
+    "title": "Broad filesystem root with egress",
+    "description": "A server is granted a broad filesystem root and network access.",
+    "default_severity": "warning",
+    "reference": "Capability graph",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#graphbroad-root-with-egress"
+  },
+  {
+    "id": "graph/unpinned-with-credentials",
+    "title": "Unpinned server receives credentials",
+    "description": "A server launched without an exact pin receives credential-like environment variables or headers.",
+    "default_severity": "warning",
+    "reference": "Capability graph",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#graphunpinned-with-credentials"
+  },
+  {
+    "id": "graph/auto-approved-egress",
+    "title": "Auto-approved tools with egress",
+    "description": "A server auto-approves every tool and can reach the network, allowing unconfirmed outbound actions.",
+    "default_severity": "error",
+    "reference": "Capability graph",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#graphauto-approved-egress"
+  },
+  {
+    "id": "graph/plaintext-egress",
+    "title": "Plaintext remote egress",
+    "description": "A server sends traffic to a non-loopback host over plain http.",
+    "default_severity": "warning",
+    "reference": "Capability graph",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#graphplaintext-egress"
+  },
+  {
+    "id": "graph/exec-with-secrets",
+    "title": "Executable server with credentials and egress",
+    "description": "A server that executes local commands holds credentials and can reach the network.",
+    "default_severity": "warning",
+    "reference": "Capability graph",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#graphexec-with-secrets"
+  },
+  {
+    "id": "graph/hook-shell-command",
+    "title": "Hook runs a shell command",
+    "description": "An agent hook executes a shell command that can change files, run tools or reach the network without confirmation.",
+    "default_severity": "warning",
+    "reference": "Capability graph",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#graphhook-shell-command"
+  },
+  {
+    "id": "graph/hook-network",
+    "title": "Hook reaches the network",
+    "description": "An agent hook command invokes a network client or references a remote URL.",
+    "default_severity": "error",
+    "reference": "Capability graph",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#graphhook-network"
+  },
+  {
+    "id": "graph/hook-sensitive-path",
+    "title": "Hook reads credential paths",
+    "description": "An agent hook command references SSH, cloud or other credential paths.",
+    "default_severity": "error",
+    "reference": "Capability graph",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#graphhook-sensitive-path"
+  },
+  {
+    "id": "trust/hidden-unicode",
+    "title": "Hidden Unicode in config",
+    "description": "Config contains invisible, bidi or tag characters that can hide instructions.",
+    "default_severity": "error",
+    "reference": "Trust review",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#trusthidden-unicode"
+  },
+  {
+    "id": "trust/tool-poisoning",
+    "title": "Instruction-like tool metadata",
+    "description": "Tool descriptions or instructions contain phrases associated with prompt injection or exfiltration.",
+    "default_severity": "error",
+    "reference": "Trust review",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#trusttool-poisoning"
+  },
+  {
+    "id": "trust/unpinned-source",
+    "title": "Unpinned launch source",
+    "description": "A server launches a package or image without an exact pin.",
+    "default_severity": "warning",
+    "reference": "Trust review",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#trustunpinned-source"
+  },
+  {
+    "id": "trust/untrusted-source",
+    "title": "Untrusted launch source",
+    "description": "A server installs from a git, tarball, file or alternative registry source.",
+    "default_severity": "warning",
+    "reference": "Trust review",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#trustuntrusted-source"
+  },
+  {
+    "id": "trust/dynamic-execution",
+    "title": "Dynamic or shell-wrapped execution",
+    "description": "A server launches dynamically interpreted code or wraps the command in a shell.",
+    "default_severity": "error",
+    "reference": "Trust review",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#trustdynamic-execution"
+  },
+  {
+    "id": "trust/remote-unauthenticated",
+    "title": "Remote server without visible authentication",
+    "description": "A remote MCP server has no visible authentication header or OAuth reference.",
+    "default_severity": "warning",
+    "reference": "Trust review",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#trustremote-unauthenticated"
+  },
+  {
+    "id": "trust/schema-new",
+    "title": "New server since trust baseline",
+    "description": "A server is present that was not in the trust baseline.",
+    "default_severity": "warning",
+    "reference": "Trust review",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#trustschema-new"
+  },
+  {
+    "id": "trust/schema-drift",
+    "title": "Server definition drifted",
+    "description": "A server definition hash differs from the trust baseline.",
+    "default_severity": "warning",
+    "reference": "Trust review",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#trustschema-drift"
+  },
+  {
+    "id": "trust/schema-removed",
+    "title": "Server removed since trust baseline",
+    "description": "A server recorded in the trust baseline is no longer configured.",
+    "default_severity": "note",
+    "reference": "Trust review",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#trustschema-removed"
+  },
+  {
+    "id": "trust/online-no-provenance",
+    "title": "No registry provenance",
+    "description": "The package registry reports no provenance attestation for this version.",
+    "default_severity": "warning",
+    "reference": "Trust review --online",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#trustonline-no-provenance"
+  },
+  {
+    "id": "trust/online-unverified",
+    "title": "Registry lookup failed",
+    "description": "The online provenance lookup did not complete for this package.",
+    "default_severity": "note",
+    "reference": "Trust review --online",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#trustonline-unverified"
+  },
+  {
+    "id": "trust/online-version-missing",
+    "title": "Version missing from registry",
+    "description": "The pinned version does not exist in the public registry.",
+    "default_severity": "error",
+    "reference": "Trust review --online",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#trustonline-version-missing"
+  },
+  {
+    "id": "trust/online-publisher-changed",
+    "title": "Publisher changed since baseline",
+    "description": "The registry publisher differs from the one recorded in the trust baseline.",
+    "default_severity": "warning",
+    "reference": "Trust review --online",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#trustonline-publisher-changed"
+  },
+  {
+    "id": "assert/no-agent-reads-ssh",
+    "title": "Policy assertion: no credential paths",
+    "description": "Assertion failed: a server can read SSH, cloud or credential paths.",
+    "default_severity": "error",
+    "reference": "Policy assertions",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#assertno-agent-reads-ssh"
+  },
+  {
+    "id": "assert/only-approved-registries",
+    "title": "Policy assertion: approved registries only",
+    "description": "Assertion failed: a server uses a package registry or host outside the approved list.",
+    "default_severity": "error",
+    "reference": "Policy assertions",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#assertonly-approved-registries"
+  },
+  {
+    "id": "assert/no-broad-roots",
+    "title": "Policy assertion: no broad roots",
+    "description": "Assertion failed: a server is granted a broad filesystem root.",
+    "default_severity": "error",
+    "reference": "Policy assertions",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#assertno-broad-roots"
+  },
+  {
+    "id": "assert/no-plain-http",
+    "title": "Policy assertion: no plaintext egress",
+    "description": "Assertion failed: a server uses plain http for non-loopback traffic.",
+    "default_severity": "error",
+    "reference": "Policy assertions",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#assertno-plain-http"
+  },
+  {
+    "id": "assert/no-unpinned",
+    "title": "Policy assertion: pinned launches only",
+    "description": "Assertion failed: a server package or image is not pinned.",
+    "default_severity": "error",
+    "reference": "Policy assertions",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#assertno-unpinned"
+  },
+  {
+    "id": "assert/no-auto-approve",
+    "title": "Policy assertion: no auto-approval",
+    "description": "Assertion failed: a server auto-approves its tools.",
+    "default_severity": "error",
+    "reference": "Policy assertions",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#assertno-auto-approve"
+  },
+  {
+    "id": "egress/sensitive-egress",
+    "title": "Sensitive data egress path",
+    "description": "A host is reachable from a server that has sensitive filesystem access.",
+    "default_severity": "warning",
+    "reference": "Egress analysis",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#egresssensitive-egress"
+  },
+  {
+    "id": "policy/disallowed-registry",
+    "title": "Disallowed registry",
+    "description": "Org policy disallows the package registry or image source used by this server.",
+    "default_severity": "error",
+    "reference": "Org policy",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#policydisallowed-registry"
+  },
+  {
+    "id": "policy/disallowed-host",
+    "title": "Disallowed remote host",
+    "description": "Org policy disallows the remote host that this MCP server connects to.",
+    "default_severity": "error",
+    "reference": "Org policy",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#policydisallowed-host"
+  },
+  {
+    "id": "policy/banned-capability",
+    "title": "Banned capability",
+    "description": "Org policy bans a capability granted to this server.",
+    "default_severity": "error",
+    "reference": "Org policy",
+    "help_uri": "https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md#policybanned-capability"
   }
 ]

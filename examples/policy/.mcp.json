@@ -1,0 +1,13 @@
+{
+  "model": "claude-sonnet-4",
+  "mcpServers": {
+    "files": {
+      "command": "npx",
+      "args": ["@scope/server@1.4.2", "/srv/workspace"]
+    },
+    "remote": {
+      "url": "https://mcp.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${MCP_TOKEN}" }
+    }
+  }
+}

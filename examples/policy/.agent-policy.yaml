@@ -1,0 +1,49 @@
+# Example organization policy for Agent Preflight.
+#
+# Copy to .agent-policy.yaml at your repository root and adjust the owner,
+# registry allowlist and assertions. Run:
+#
+#   agent-preflight policy -path . -config .agent-policy.yaml
+#   agent-preflight policy -path . -format evidence -output evidence.json
+#
+# The evidence output is mapped evidence for review preparation. It is not a
+# certification, attestation or audit opinion.
+
+version: 1
+owner: "@platform-security"
+failOn: warning
+
+allowedRegistries:
+  - registry.npmjs.org
+  - registry-1.docker.io
+  - ghcr.io
+
+# allowedHosts restricts remote MCP endpoints. Omit it to accept any host.
+allowedHosts:
+  - mcp.example.com
+
+bannedCapabilities:
+  - ssh
+  - cloud-credentials
+  - broad-root
+  - auto-approve
+
+assertions:
+  - no-agent-reads-ssh
+  - no-broad-roots
+  - no-plain-http
+  - no-unpinned
+
+rules:
+  "mcp/*":
+    severity: error
+  "agent/*":
+    severity: error
+  "graph/*":
+    severity: warning
+  "graph/plaintext-egress":
+    severity: note
+    owner: "@network-security"
+    expires: 2027-06-30
+  "trust/unpinned-source":
+    severity: error

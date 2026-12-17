@@ -1,11 +1,15 @@
 name: Agent Preflight Security
-description: "Offline security checks for AI agent configurations and MCP servers"
+description: "Offline security checks for AI agent configurations and MCP servers: check, graph, inventory, trust, egress, artifacts and fix"
 author: Amir Ghasemi
 branding:
   icon: shield
   color: blue
 
 inputs:
+  command:
+    description: "Subcommand to run: check, graph, inventory, trust, egress, artifacts, policy or fix"
+    required: false
+    default: "check"
   path:
     description: Repository, directory or config file to inspect
     required: false
@@ -15,27 +19,87 @@ inputs:
     required: false
     default: "false"
   baseline:
-    description: JSON baseline of accepted findings with expiry dates
+    description: Baseline file (accepted findings for check, trust baseline for trust, graph JSON for graph -diff)
     required: false
     default: ""
   fail-on:
-    description: Exit non-zero on findings at or above this severity (error, warning, note, none)
+    description: Exit non-zero on findings at or above this severity (error, warning, note, none, any). Empty uses each command's default.
     required: false
-    default: "error"
+    default: ""
   format:
-    description: Report format (text, json, sarif, markdown, codeclimate, csv, html)
+    description: Report format for the selected command (text, json, sarif, markdown, html, cyclonedx, spdx, cilium, allowlist, envoy, squid, nginx, k8s, aws-firewall, aws-sg, rego, smoke, diff). Empty picks the command default.
     required: false
-    default: "text"
+    default: ""
+  output:
+    description: Write the report or policy to this file
+    required: false
+    default: ""
   sarif-output:
-    description: Path for the SARIF report; leave empty to skip
+    description: Path for the SARIF report when the command supports it; leave empty to skip
     required: false
     default: "agent-preflight.sarif"
+  diff:
+    description: "Baseline for graph/inventory -diff, or set to true for trust -diff against baseline"
+    required: false
+    default: ""
+  assert:
+    description: "Comma-separated policy assertions for graph, e.g. no-agent-reads-ssh,no-unpinned"
+    required: false
+    default: ""
+  policy:
+    description: Organization policy file (.agent-policy.yaml) for graph -policy or policy -config
+    required: false
+    default: ""
+  online:
+    description: "Explicitly allow registry lookups for trust -online (network access)"
+    required: false
+    default: "false"
+  resolve:
+    description: "Explicitly allow DNS lookups for egress -resolve so CIDR policies can be generated"
+    required: false
+    default: "false"
+  namespace:
+    description: Namespace for egress cilium/k8s policies
+    required: false
+    default: "default"
+  selector:
+    description: Comma-separated key=value pod labels for egress policies
+    required: false
+    default: ""
+  fix-write:
+    description: Apply fixes instead of the default dry run (fix command only)
+    required: false
+    default: "false"
+  artifact-path:
+    description: "Comma-separated directories for artifacts (default: known AI tool data dirs)"
+    required: false
+    default: ""
+  include:
+    description: Comma-separated path globs to include (artifacts)
+    required: false
+    default: ""
+  exclude:
+    description: Comma-separated path globs to skip
+    required: false
+    default: ""
+  no-pii:
+    description: Report secrets only and skip PII patterns (artifacts)
+    required: false
+    default: "false"
+  changed-only:
+    description: Only scan files changed in git
+    required: false
+    default: "false"
+  since:
+    description: "Git ref for changed-only (default: working tree)"
+    required: false
+    default: ""
   github-summary:
-    description: Append a Markdown summary to the GitHub step summary
+    description: Append the report to the GitHub step summary
     required: false
     default: "true"
   github-output:
-    description: Expose finding counts to Action outputs
+    description: Expose finding counts and the exit code to Action outputs
     required: false
     default: "true"
   annotations:
@@ -46,48 +110,53 @@ inputs:
     description: Succeed when no agent or MCP configuration is found
     required: false
     default: "false"
-  exclude:
-    description: Comma-separated path globs to skip
-    required: false
-    default: ""
-  changed-only:
-    description: Only scan files changed in git
-    required: false
-    default: "false"
-  since:
-    description: "Git ref for changed-only (default: working tree)"
-    required: false
-    default: ""
 
 outputs:
   findings:
-    description: Number of remaining findings
+    description: Number of remaining findings (check)
   errors:
-    description: Number of error-severity findings
+    description: Number of error-severity findings (check)
   warnings:
-    description: Number of warning-severity findings
+    description: Number of warning-severity findings (check)
   notes:
-    description: Number of note-severity findings
+    description: Number of note-severity findings (check)
   files:
-    description: Number of configuration files inspected
+    description: Number of configuration files inspected (check)
   sarif-file:
     description: Path to the SARIF report written by the Action
+  exit-code:
+    description: Agent Preflight exit code (0, 1 or 2)
+  command:
+    description: Command that was executed
 
 runs:
   using: docker
   image: Dockerfile
   args:
-    - check
+    - action
+    - -command=${{ inputs.command }}
     - -path=${{ inputs.path }}
     - -home=${{ inputs.home }}
     - -baseline=${{ inputs.baseline }}
     - -fail-on=${{ inputs.fail-on }}
     - -format=${{ inputs.format }}
+    - -output=${{ inputs.output }}
     - -sarif-output=${{ inputs.sarif-output }}
+    - -diff=${{ inputs.diff }}
+    - -assert=${{ inputs.assert }}
+    - -policy=${{ inputs.policy }}
+    - -online=${{ inputs.online }}
+    - -resolve=${{ inputs.resolve }}
+    - -namespace=${{ inputs.namespace }}
+    - -selector=${{ inputs.selector }}
+    - -fix-write=${{ inputs.fix-write }}
+    - -artifact-path=${{ inputs.artifact-path }}
+    - -include=${{ inputs.include }}
+    - -exclude=${{ inputs.exclude }}
+    - -no-pii=${{ inputs.no-pii }}
+    - -changed-only=${{ inputs.changed-only }}
+    - -since=${{ inputs.since }}
     - -github-summary=${{ inputs.github-summary }}
     - -github-output=${{ inputs.github-output }}
     - -annotations=${{ inputs.annotations }}
     - -allow-empty=${{ inputs.allow-empty }}
-    - -exclude=${{ inputs.exclude }}
-    - -changed-only=${{ inputs.changed-only }}
-    - -since=${{ inputs.since }}

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://amirhosseing.github.io/agent-preflight/schemas/trust.schema.json",
+  "title": "Agent Preflight MCP trust review",
+  "type": "object",
+  "required": ["target", "servers", "findings"],
+  "properties": {
+    "target": {"type": "string"},
+    "servers": {"type": "integer", "minimum": 0},
+    "online": {"type": "boolean"},
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rule", "severity", "message"],
+        "properties": {
+          "rule": {"type": "string", "pattern": "^trust/"},
+          "severity": {"enum": ["error", "warning", "note"]},
+          "file": {"type": "string"},
+          "server": {"type": "string"},
+          "message": {"type": "string"},
+          "suggestion": {"type": "string"}
+        }
+      }
+    }
+  }
+}

@@ -30,10 +30,48 @@ jobs:
             echo "$unformatted"
             exit 1
           fi
+      - name: Validate action metadata
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import sys
+          try:
+              import yaml
+          except ImportError:
+              print("PyYAML not available; skipping action validation")
+              sys.exit(0)
+          for path in ["action.yml", "composite/action.yml", "suite/action.yml", "packaging/winget/Amirhosseing.AgentPreflight.yaml"]:
+              with open(path, encoding="utf-8") as fh:
+                  doc = yaml.safe_load(fh)
+              assert isinstance(doc, dict), f"{path} is not a mapping"
+              print(f"ok {path}")
+          PY
+      - name: Validate integrations and packaging assets
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          set -e
+          python3 -m json.tool bucket/agent-preflight.json >/dev/null
+          python3 -m py_compile scripts/update_packaging.py scripts/build_site.py scripts/build_docs.py scripts/sbom.py
+          sh -n scripts/install.sh
+          test -s man/agent-preflight.1
+          test -s flake.nix
+          for schema in graph inventory trust egress policy; do
+            test -s "internal/agentpreflight/schemas/$schema.schema.json"
+          done
       - name: Vet
         run: go vet ./...
       - name: Test
         run: go test ./...
+      - name: Schema round-trip
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          go build -o "$RUNNER_TEMP/agent-preflight" ./cmd/agent-preflight
+          python3 scripts/build_site.py --binary "$RUNNER_TEMP/agent-preflight"
+          python3 scripts/build_docs.py --binary "$RUNNER_TEMP/agent-preflight"
+          git diff --exit-code -- site/rules.json site/schemas docs/rules.md
       - name: Build
         run: go build ./cmd/agent-preflight
       - name: Build action image
@@ -63,13 +101,6 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Validate packaging metadata
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          python3 -m json.tool bucket/agent-preflight.json >/dev/null
-          python3 -m py_compile scripts/update_packaging.py
-          sh -n scripts/install.sh
       - name: Smoke test install.sh
         if: runner.os != 'Windows'
         shell: bash
@@ -78,6 +109,9 @@ jobs:
           dir="$RUNNER_TEMP/ap-install"
           AGENT_PREFLIGHT_INSTALL_DIR="$dir" sh scripts/install.sh
           "$dir/agent-preflight" version
+          # schema/completions landed in v1.0.0; tolerate an older latest release.
+          "$dir/agent-preflight" schema graph >/dev/null 2>&1 || echo "schema not in this release yet"
+          "$dir/agent-preflight" completions bash >/dev/null 2>&1 || echo "completions not in this release yet"
       - name: Smoke test install.ps1
         if: runner.os == 'Windows'
         shell: pwsh
@@ -86,3 +120,34 @@ jobs:
           Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
           ./scripts/install.ps1 -InstallDir $dir
           & (Join-Path $dir "agent-preflight.exe") version
+          $schema = & (Join-Path $dir "agent-preflight.exe") schema inventory 2>$null
+          if ($LASTEXITCODE -ne 0) { Write-Host "schema not in this release yet" }
+
+  action:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build action image
+        run: docker build -t agent-preflight-action .
+      - name: Run check through the Docker action
+        shell: bash
+        run: |
+          set +e
+          docker run --rm -v "$PWD:/github/workspace" agent-preflight-action \
+            action -command=check -path=examples/risky -fail-on=warning -format=sarif \
+            -github-summary=false -github-output=false -annotations=false > action.log 2>&1
+          code=$?
+          cat action.log
+          test "$code" = "1"
+      - name: Run graph through the Docker action
+        shell: bash
+        run: |
+          set +e
+          docker run --rm -v "$PWD:/github/workspace" agent-preflight-action \
+            action -command=graph -path=examples/risky -format=markdown \
+            -github-summary=false -github-output=false -annotations=false > graph.log 2>&1
+          code=$?
+          cat graph.log
+          test "$code" = "0"

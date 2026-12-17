@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent Preflight published schemas",
+  "schemas": {
+    "graph": "schemas/graph.schema.json",
+    "inventory": "schemas/inventory.schema.json",
+    "trust": "schemas/trust.schema.json",
+    "egress": "schemas/egress.schema.json",
+    "policy": "schemas/policy.schema.json"
+  }
+}

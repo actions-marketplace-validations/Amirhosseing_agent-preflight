@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/Amirhosseing/agent-preflight/internal/agentpreflight"
 )
@@ -17,10 +19,12 @@ func runEgress(args []string, stdout, stderr io.Writer) int {
 	exclude := fs.String("exclude", "", "comma-separated path globs to skip")
 	changedOnly := fs.Bool("changed-only", false, "only scan files changed in git")
 	since := fs.String("since", "", "git ref for -changed-only")
-	format := fs.String("format", "markdown", "markdown, json, cilium or allowlist")
+	format := fs.String("format", "markdown", "markdown, json, sarif, cilium, allowlist, envoy, squid, nginx, k8s, aws-firewall, aws-sg, rego or smoke")
 	output := fs.String("output", "", "write the policy to this file")
-	namespace := fs.String("namespace", "default", "namespace for the CiliumNetworkPolicy")
-	selector := fs.String("selector", "", "comma-separated key=value endpoint labels")
+	namespace := fs.String("namespace", "default", "namespace for the CiliumNetworkPolicy or NetworkPolicy")
+	selector := fs.String("selector", "", "comma-separated key=value pod labels")
+	resolve := fs.Bool("resolve", false, "explicitly allow DNS resolution so CIDR-only policies can be generated")
+	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "overall timeout for -resolve lookups")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -35,18 +39,51 @@ func runEgress(args []string, stdout, stderr io.Writer) int {
 	}
 	graph := agentpreflight.BuildGraph(*path, cfgs, files)
 	report := agentpreflight.BuildEgress(graph)
+	needsResolve := *format == "k8s" || *format == "aws-sg"
+	resolved := map[string][]string{}
+	if needsResolve {
+		if !*resolve {
+			fmt.Fprintf(stderr, "agent-preflight: note: %s output matches CIDRs only; hostnames are omitted until you pass -resolve\n", *format)
+		} else {
+			if *resolveTimeout <= 0 {
+				*resolveTimeout = 5 * time.Second
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), *resolveTimeout)
+			defer cancel()
+			fmt.Fprintf(stderr, "agent-preflight: -resolve enabled; performing DNS lookups for %d host(s)\n", len(report.Hosts))
+			resolved = agentpreflight.ResolveHostCIDRs(ctx, report)
+		}
+	}
 	var data []byte
 	switch *format {
 	case "markdown":
 		data = []byte(renderEgressMarkdown(report))
 	case "json":
 		data = renderJSON(report)
+	case "sarif":
+		data = renderJSON(agentpreflight.SARIFEgress(report))
 	case "cilium":
 		data = []byte(agentpreflight.CiliumPolicy(report, *namespace, selectorMap(*selector)))
 	case "allowlist":
 		data = []byte(agentpreflight.Allowlist(report))
+	case "envoy":
+		data = []byte(agentpreflight.EnvoyConfig(report))
+	case "squid":
+		data = []byte(agentpreflight.SquidConfig(report))
+	case "nginx":
+		data = []byte(agentpreflight.NginxAllowlist(report))
+	case "k8s":
+		data = []byte(agentpreflight.KubernetesNetworkPolicy(report, *namespace, selectorMap(*selector), resolved))
+	case "aws-firewall":
+		data = []byte(agentpreflight.PrettyJSON(agentpreflight.AWSNetworkFirewallRuleGroup(report)))
+	case "aws-sg":
+		data = []byte(agentpreflight.PrettyJSON(agentpreflight.AWSSecurityGroupSuggestions(report, resolved)))
+	case "rego":
+		data = []byte(agentpreflight.PolicyTestRego(report))
+	case "smoke":
+		data = []byte(agentpreflight.PolicyTestScript(report))
 	default:
-		fmt.Fprintf(stderr, "invalid -format %q: use markdown, json, cilium or allowlist\n", *format)
+		fmt.Fprintf(stderr, "invalid -format %q: use markdown, json, sarif, cilium, allowlist, envoy, squid, nginx, k8s, aws-firewall, aws-sg, rego or smoke\n", *format)
 		return 2
 	}
 	if data == nil {
@@ -81,5 +118,8 @@ func renderEgressMarkdown(report agentpreflight.EgressReport) string {
 			b.WriteString("- " + risk + "\n")
 		}
 	}
+	b.WriteString("\n<details><summary>Policy formats</summary>\n\n")
+	b.WriteString("`-format cilium|allowlist|envoy|squid|nginx|k8s|aws-firewall|aws-sg|rego|smoke|sarif`. ")
+	b.WriteString("Hostname-to-CIDR policies (`k8s`, `aws-sg`) need `-resolve`.\n</details>\n")
 	return b.String()
 }

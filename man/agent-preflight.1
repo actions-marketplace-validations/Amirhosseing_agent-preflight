@@ -1,0 +1,110 @@
+.TH AGENT-PREFLIGHT 1 "December 2026" "agent-preflight 1.0.0" "User Commands"
+.SH NAME
+agent-preflight \- offline config preflight for AI coding agents and MCP servers
+.SH SYNOPSIS
+.B agent-preflight
+.I command
+.RI [ flags ]
+.SH DESCRIPTION
+.B agent-preflight
+reads Claude Code, Claude Desktop, Cursor, VS Code, Codex, Gemini CLI,
+Cline, Windsurf, Zed, Continue, Kiro, Amazon Q, Roo Code and OpenCode
+configuration and reports unsafe launch, permission, transport, filesystem and
+supply-chain settings.
+.PP
+It is offline and read-only by default: it never starts an MCP server, never
+executes a hook, and never makes a network request. Only
+.B trust -online
+(public registry metadata) and
+.B egress -resolve
+(DNS for CIDR-only policy formats) perform network I/O, and only when the flag is
+passed.
+.SH COMMANDS
+.TP
+.B check
+Configuration and agent-settings findings. This is the CI gate.
+.TP
+.B graph
+Capability graph and blast-radius risks. Supports
+.BR -diff " and " -assert .
+.TP
+.B inventory
+AI asset inventory as CycloneDX 1.6, SPDX 2.3, JSON or Markdown. Supports
+.B -merge
+and
+.BR -diff .
+.TP
+.B trust
+MCP trust, tool-poisoning, hidden Unicode and schema drift. Supports
+.BR -baseline ", " -write-baseline ", " -diff " and opt-in " -online .
+.TP
+.B egress
+Egress allowlist and policies: cilium, allowlist, envoy, squid, nginx, k8s,
+aws-firewall, aws-sg, rego, smoke.
+.TP
+.B artifacts
+Local secret and PII scan of AI tool data with masked previews.
+.TP
+.B fix
+Conservative config fixes. Dry run by default; pass
+.B -write
+to apply.
+.TP
+.B policy
+Evaluate an organization policy file and emit JSON, SARIF, Markdown or a mapped
+evidence pack.
+.TP
+.B baseline
+Generate, apply and prune expiring baselines of accepted findings.
+.TP
+.B doctor
+Show what would be discovered and parsed.
+.TP
+.B rules ", " explain
+Rule catalog and per-rule documentation.
+.TP
+.B schema ", " completions
+Published JSON Schemas and shell completion scripts.
+.TP
+.B version
+Print the version. Use
+.B -format json
+for machine-readable output.
+.SH OPTIONS
+Common flags: 
+.BR -path " (default .), " -home ", " -exclude ", " -changed-only ", " -since ", "
+.BR -format ", " -output ", " -fail-on .
+.SH EXIT STATUS
+.TP
+.B 0
+No findings at or above the threshold.
+.TP
+.B 1
+Findings at or above the threshold.
+.TP
+.B 2
+Usage, parse, discovery or I/O error.
+.SH FILES
+.TP
+.I .agent-preflight.yaml
+Repository configuration defaults.
+.TP
+.I .agent-policy.yaml
+Organization policy for the policy command.
+.TP
+.I .agent-trust.json
+Trust baseline for schema-drift detection.
+.SH EXAMPLES
+.nf
+agent-preflight check -path . -fail-on error
+agent-preflight graph -path . -format html -output agent-graph.html
+agent-preflight graph -path . -diff .agent-graph.json -format markdown
+agent-preflight inventory -path . -format cyclonedx -output ai-bom.cdx.json
+agent-preflight trust -path . -baseline .agent-trust.json
+agent-preflight egress -path . -format cilium -namespace agents
+agent-preflight artifacts -format markdown
+agent-preflight fix -path . -format diff
+agent-preflight policy -path . -format evidence
+.fi
+.SH SEE ALSO
+Full documentation: https://amirhosseing.github.io/agent-preflight/

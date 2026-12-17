@@ -13,22 +13,26 @@ import (
 	"github.com/Amirhosseing/agent-preflight/internal/agentpreflight"
 )
 
-var version = "0.3.0"
+var version = "1.0.0"
 
 const usage = `agent-preflight - offline config preflight for AI coding agents and MCP servers
 
 Usage:
   agent-preflight check [flags]
   agent-preflight graph [flags]        capability graph and blast radius
-  agent-preflight inventory [flags]    AI-BOM / asset inventory (CycloneDX)
+  agent-preflight inventory [flags]    AI-BOM / asset inventory (CycloneDX/SPDX)
   agent-preflight trust [flags]        MCP trust and tool-poisoning review
-  agent-preflight egress [flags]       egress allowlist / Cilium policy
-  agent-preflight artifacts [flags]    scan local AI tool data for secrets
+  agent-preflight egress [flags]       egress allowlist / Cilium and other policies
+  agent-preflight artifacts [flags]    scan local AI tool data for secrets and PII
+  agent-preflight fix [flags]          conservative config fixes (dry run by default)
+  agent-preflight policy [flags]       evaluate an org policy and emit evidence
   agent-preflight baseline [flags]
   agent-preflight doctor [-path DIR] [-format text|json]
   agent-preflight rules [-format text|json]
   agent-preflight explain RULE-ID
-  agent-preflight version
+  agent-preflight schema [NAME...]     print published JSON Schemas
+  agent-preflight completions SHELL    bash, zsh, fish or powershell
+  agent-preflight version [-format text|json]
 
 Flags for check:
   -path .               repository or directory to scan (or one config file)
@@ -69,6 +73,11 @@ Inline waivers:
     # agent-preflight:ignore-file RULE-ID
   Use * as the rule ID to accept every rule in that file.
 
+Offline by default:
+  Every command is local and read-only. No MCP server is launched, no hook is
+  executed and no network request is made unless you explicitly opt in with
+  "trust -online" (registry provenance) or "egress -resolve" (DNS lookups).
+
 Exit codes:
   0  no findings at or above -fail-on
   1  findings at or above -fail-on
@@ -88,9 +97,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	switch args[0] {
-	case "version":
-		fmt.Fprintf(stdout, "agent-preflight %s\n", version)
-		return 0
+	case "version", "--version", "-version":
+		return runVersion(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
@@ -98,6 +106,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runRules(args[1:], stdout, stderr)
 	case "explain":
 		return runExplain(args[1:], stdout, stderr)
+	case "schema":
+		return runSchema(args[1:], stdout, stderr)
+	case "completions":
+		return runCompletions(args[1:], stdout, stderr)
 	case "baseline":
 		return runBaseline(args[1:], stdout, stderr)
 	case "doctor":
@@ -114,10 +126,110 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runEgress(args[1:], stdout, stderr)
 	case "artifacts":
 		return runArtifacts(args[1:], stdout, stderr)
+	case "fix":
+		return runFix(args[1:], stdout, stderr)
+	case "policy":
+		return runPolicy(args[1:], stdout, stderr)
+	case "action":
+		return runAction(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n\n%s", args[0], usage)
 		return 2
 	}
+}
+
+func runVersion(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("version", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	format := fs.String("format", "text", "text or json")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *format == "json" {
+		return writeJSON(stdout, stderr, map[string]any{
+			"name":    "agent-preflight",
+			"version": version,
+			"offline": true,
+			"schemas": agentpreflight.SchemaNames(),
+		})
+	}
+	if *format != "text" {
+		fmt.Fprintf(stderr, "invalid -format %q: use text or json\n", *format)
+		return 2
+	}
+	fmt.Fprintf(stdout, "agent-preflight %s\n", version)
+	return 0
+}
+
+func runSchema(args []string, stdout, stderr io.Writer) int {
+	names := args
+	if len(names) == 0 {
+		names = agentpreflight.SchemaNames()
+	}
+	multiple := len(names) > 1
+	for _, name := range names {
+		raw, ok := agentpreflight.Schema(name)
+		if !ok {
+			fmt.Fprintf(stderr, "unknown schema %q: available: %s\n", name, strings.Join(agentpreflight.SchemaNames(), ", "))
+			return 2
+		}
+		if multiple {
+			fmt.Fprintf(stdout, "# %s\n", name)
+		}
+		if _, err := stdout.Write(raw); err != nil {
+			fmt.Fprintln(stderr, "agent-preflight:", err)
+			return 2
+		}
+		if multiple {
+			fmt.Fprintln(stdout)
+		}
+	}
+	return 0
+}
+
+func runCompletions(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 {
+		fmt.Fprintln(stderr, "usage: agent-preflight completions bash|zsh|fish|powershell")
+		return 2
+	}
+	commands := "check graph inventory trust egress artifacts fix policy baseline doctor rules explain schema completions version help"
+	switch args[0] {
+	case "bash":
+		fmt.Fprintf(stdout, `_agent_preflight() {
+  local cur="${COMP_WORDS[COMP_CWORD]}"
+  if [ "$COMP_CWORD" -eq 1 ]; then
+    COMPREPLY=( $(compgen -W "%s" -- "$cur") )
+  fi
+}
+complete -F _agent_preflight agent-preflight
+`, commands)
+	case "zsh":
+		fmt.Fprintf(stdout, `#compdef agent-preflight
+_agent_preflight() {
+  local -a commands
+  commands=(%s)
+  if (( CURRENT == 2 )); then
+    _describe 'command' commands
+  fi
+}
+_agent_preflight "$@"
+`, commands)
+	case "fish":
+		for _, cmd := range strings.Fields(commands) {
+			fmt.Fprintf(stdout, "complete -c agent-preflight -f -a %s\n", cmd)
+		}
+	case "powershell":
+		fmt.Fprintf(stdout, `Register-ArgumentCompleter -Native -CommandName agent-preflight -ScriptBlock {
+  param($wordToComplete, $commandAst, $cursorPosition)
+  '%s'.Split(' ') | Where-Object { $_ -like "$wordToComplete*" } |
+    ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_) }
+}
+`, commands)
+	default:
+		fmt.Fprintf(stderr, "unsupported shell %q: use bash, zsh, fish or powershell\n", args[0])
+		return 2
+	}
+	return 0
 }
 
 func runRules(args []string, stdout, stderr io.Writer) int {
@@ -132,6 +244,7 @@ func runRules(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	rules := agentpreflight.Rules()
+	rules = append(rules, agentpreflight.FeatureRules()...)
 	switch *format {
 	case "text":
 		for _, r := range rules {
@@ -161,7 +274,7 @@ func runExplain(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "usage: agent-preflight explain RULE-ID")
 		return 2
 	}
-	for _, r := range agentpreflight.Rules() {
+	for _, r := range append(agentpreflight.Rules(), agentpreflight.FeatureRules()...) {
 		if r.ID == args[0] {
 			fmt.Fprintf(stdout, "%s\n  Severity: %s\n  Title: %s\n  %s\n  Reference: %s\n  Docs: %s\n",
 				r.ID, r.DefaultSeverity, r.Title, r.Description, r.Reference, agentpreflight.RuleHelpURI(r.ID))

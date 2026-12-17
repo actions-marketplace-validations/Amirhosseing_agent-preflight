@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -49,54 +48,7 @@ func selectorMap(raw string) map[string]string {
 	return out
 }
 
-func runGraph(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("graph", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	path := fs.String("path", ".", "repository, directory or config file")
-	home := fs.Bool("home", false, "also scan known user-level configs")
-	exclude := fs.String("exclude", "", "comma-separated path globs to skip")
-	changedOnly := fs.Bool("changed-only", false, "only scan files changed in git")
-	since := fs.String("since", "", "git ref for -changed-only")
-	format := fs.String("format", "text", "text, json, markdown or html")
-	output := fs.String("output", "", "write the report to this file")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	if fs.NArg() != 0 {
-		fmt.Fprintf(stderr, "unexpected argument %q\n", fs.Arg(0))
-		return 2
-	}
-	cfgs, files, err := agentpreflight.Analyze(*path, featureOptions(*home, *exclude, *changedOnly, *since))
-	if err != nil {
-		fmt.Fprintln(stderr, "agent-preflight:", err)
-		return 2
-	}
-	graph := agentpreflight.BuildGraph(*path, cfgs, files)
-	var data []byte
-	switch *format {
-	case "text":
-		data = []byte(renderGraphText(graph))
-	case "json":
-		data = renderJSON(graph)
-	case "markdown":
-		data = []byte(renderGraphMarkdown(graph))
-	case "html":
-		data = []byte(renderGraphHTML(graph))
-	default:
-		fmt.Fprintf(stderr, "invalid -format %q: use text, json, markdown or html\n", *format)
-		return 2
-	}
-	if data == nil {
-		return 2
-	}
-	if code := writeOutput(*output, stdout, data); code != 0 {
-		fmt.Fprintln(stderr, "agent-preflight: write report")
-		return 2
-	}
-	return 0
-}
-
-func renderGraphText(g agentpreflight.CapabilityGraph) string {
+func renderGraphText(g agentpreflight.CapabilityGraph, assertions []agentpreflight.AssertionResult) string {
 	var b strings.Builder
 	hosts := 0
 	for _, server := range g.Servers {
@@ -109,6 +61,19 @@ func renderGraphText(g agentpreflight.CapabilityGraph) string {
 			fmt.Fprintf(&b, " (%s)", risk.Server)
 		}
 		fmt.Fprintf(&b, "\n  %s\n", risk.Message)
+	}
+	if len(assertions) > 0 {
+		b.WriteString("\nassertions:\n")
+		for _, r := range assertions {
+			state := "pass"
+			if !r.Passed {
+				state = "FAIL"
+			}
+			fmt.Fprintf(&b, "  %s: %s\n", r.Assertion, state)
+			for _, v := range r.Violations {
+				fmt.Fprintf(&b, "    - %s\n", v.Message)
+			}
+		}
 	}
 	for _, server := range g.Servers {
 		fmt.Fprintf(&b, "\n%s  [%s]\n", server.Name, server.Transport)

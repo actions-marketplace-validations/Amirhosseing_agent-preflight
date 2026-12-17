@@ -22,9 +22,12 @@ type TrustFinding struct {
 
 // TrustReport is the result of a static MCP trust review.
 type TrustReport struct {
-	Target   string         `json:"target"`
-	Servers  int            `json:"servers"`
-	Findings []TrustFinding `json:"findings"`
+	Target        string         `json:"target"`
+	Servers       int            `json:"servers"`
+	Online        bool           `json:"online,omitempty"`
+	OnlineChecked int            `json:"online_checked,omitempty"`
+	OnlineSkipped int            `json:"online_skipped,omitempty"`
+	Findings      []TrustFinding `json:"findings"`
 }
 
 // TrustBaseline records server definitions for schema-drift checks.
@@ -34,9 +37,10 @@ type TrustBaseline struct {
 
 // TrustEntry is one recorded server definition.
 type TrustEntry struct {
-	File    string `json:"file"`
-	Command string `json:"command,omitempty"`
-	Hash    string `json:"sha256"`
+	File      string `json:"file"`
+	Command   string `json:"command,omitempty"`
+	Hash      string `json:"sha256"`
+	Publisher string `json:"publisher,omitempty"`
 }
 
 // TrustServerKey identifies a server in a baseline.
@@ -46,7 +50,7 @@ func TrustServerKey(server ServerInfo) string {
 
 // ReviewTrust statically checks MCP servers for trust and poisoning signals.
 func ReviewTrust(target string, cfgs []ParsedConfig, baseline *TrustBaseline) TrustReport {
-	report := TrustReport{Target: target}
+	report := TrustReport{Target: target, Findings: []TrustFinding{}}
 	servers := Servers(cfgs)
 	report.Servers = len(servers)
 	seen := map[string]bool{}
@@ -151,6 +155,19 @@ func ReviewTrust(target string, cfgs []ParsedConfig, baseline *TrustBaseline) Tr
 		return report.Findings[i].Rule < report.Findings[j].Rule
 	})
 	return report
+}
+
+// SortTrustFindings orders findings by severity, file and rule.
+func SortTrustFindings(findings []TrustFinding) {
+	sort.SliceStable(findings, func(i, j int) bool {
+		if findings[i].Severity != findings[j].Severity {
+			return severityRank(findings[i].Severity) > severityRank(findings[j].Severity)
+		}
+		if findings[i].File != findings[j].File {
+			return findings[i].File < findings[j].File
+		}
+		return findings[i].Rule < findings[j].Rule
+	})
 }
 
 // SnapshotTrust builds a baseline from current server definitions.

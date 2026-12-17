@@ -36,7 +36,17 @@ type ServerCapabilities struct {
 	SecretKeys     []string         `json:"secret_keys,omitempty"`
 	BroadRoots     []string         `json:"broad_roots,omitempty"`
 	SensitivePaths []string         `json:"sensitive_paths,omitempty"`
+	ResolvedEnv    []string         `json:"resolved_env,omitempty"`
+	Tools          []ToolDefinition `json:"tools,omitempty"`
 	Exec           bool             `json:"exec"`
+}
+
+// HookCapability is an agent hook command found in a config.
+type HookCapability struct {
+	File    string `json:"file"`
+	Event   string `json:"event"`
+	Matcher string `json:"matcher,omitempty"`
+	Command string `json:"command"`
 }
 
 // GraphRisk is a derived blast-radius or exfiltration risk.
@@ -52,6 +62,7 @@ type CapabilityGraph struct {
 	Target  string               `json:"target"`
 	Files   []string             `json:"files"`
 	Servers []ServerCapabilities `json:"servers"`
+	Hooks   []HookCapability     `json:"hooks,omitempty"`
 	Risks   []GraphRisk          `json:"risks"`
 }
 
@@ -67,18 +78,33 @@ func BuildGraph(target string, cfgs []ParsedConfig, files []string) CapabilityGr
 			Spec:        info.Spec,
 			Pinned:      info.Pinned,
 			AutoApprove: autoApproveLabel(info.AutoApprove),
+			Tools:       info.Tools,
 			Exec:        info.Command != "",
 		}
-		caps.Paths, caps.BroadRoots, caps.SensitivePaths = capabilityPaths(info)
-		caps.Endpoints = capabilityEndpoints(info)
+		resolved, envNames, placeholders := resolveEnvRefs(serverMap(info.Raw, "env"))
+		caps.ResolvedEnv = envNames
+		caps.Paths, caps.BroadRoots, caps.SensitivePaths = capabilityPaths(info, resolved, placeholders)
+		caps.Endpoints = capabilityEndpoints(info, resolved)
 		caps.SecretKeys = capabilitySecretKeys(info)
 		g.Servers = append(g.Servers, caps)
 	}
+	g.Hooks = capabilityHooks(cfgs)
 	g.Risks = graphRisks(g.Servers)
+	g.Risks = append(g.Risks, hookRisks(g.Hooks)...)
+	sortGraphRisks(g.Risks)
+	if g.Servers == nil {
+		g.Servers = []ServerCapabilities{}
+	}
+	if g.Files == nil {
+		g.Files = []string{}
+	}
+	if g.Risks == nil {
+		g.Risks = []GraphRisk{}
+	}
 	return g
 }
 
-func capabilityPaths(info ServerInfo) (paths []PathCapability, broad, sensitive []string) {
+func capabilityPaths(info ServerInfo, resolved, placeholders map[string]string) (paths []PathCapability, broad, sensitive []string) {
 	seen := map[string]bool{}
 	add := func(raw string, writable bool) {
 		p := cleanCapabilityPath(raw)
@@ -86,12 +112,13 @@ func capabilityPaths(info ServerInfo) (paths []PathCapability, broad, sensitive 
 			return
 		}
 		seen[p] = true
-		paths = append(paths, PathCapability{Path: p, Writable: writable})
+		display := envPlaceholder(p, placeholders)
+		paths = append(paths, PathCapability{Path: display, Writable: writable})
 		if broadFilesystemRoot(p) {
-			broad = append(broad, p)
+			broad = append(broad, display)
 		}
 		if mark := sensitiveHostPath(p); mark != "" {
-			sensitive = append(sensitive, p)
+			sensitive = append(sensitive, display)
 		}
 	}
 	for i := 0; i < len(info.Args); i++ {
@@ -139,6 +166,11 @@ func capabilityPaths(info ServerInfo) (paths []PathCapability, broad, sensitive 
 	}
 	env := serverMap(info.Raw, "env")
 	for _, value := range env {
+		if looksLikePath(value) {
+			add(value, false)
+		}
+	}
+	for _, value := range resolved {
 		if looksLikePath(value) {
 			add(value, false)
 		}
@@ -191,7 +223,7 @@ func looksLikePath(value string) bool {
 	return false
 }
 
-func capabilityEndpoints(info ServerInfo) []Endpoint {
+func capabilityEndpoints(info ServerInfo, resolved map[string]string) []Endpoint {
 	seen := map[string]bool{}
 	var out []Endpoint
 	add := func(raw string) {
@@ -229,6 +261,11 @@ func capabilityEndpoints(info ServerInfo) []Endpoint {
 		}
 	}
 	for _, value := range serverMap(info.Raw, "env") {
+		for _, match := range urlRE.FindAllString(value, -1) {
+			add(match)
+		}
+	}
+	for _, value := range resolved {
 		for _, match := range urlRE.FindAllString(value, -1) {
 			add(match)
 		}
@@ -330,6 +367,18 @@ func graphRisks(servers []ServerCapabilities) []GraphRisk {
 		return risks[i].Rule < risks[j].Rule
 	})
 	return risks
+}
+
+func sortGraphRisks(risks []GraphRisk) {
+	sort.SliceStable(risks, func(i, j int) bool {
+		if risks[i].Severity != risks[j].Severity {
+			return severityRank(risks[i].Severity) > severityRank(risks[j].Severity)
+		}
+		if risks[i].Rule != risks[j].Rule {
+			return risks[i].Rule < risks[j].Rule
+		}
+		return risks[i].Server < risks[j].Server
+	})
 }
 
 func autoApproveWildcard(label string) bool {

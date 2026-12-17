@@ -66,7 +66,27 @@ The default catalog has **20 rules** across MCP and agent settings:
 - `agent/risky-hook-command`
 - `agent/broad-additional-directories`
 
-Run `agent-preflight rules` for the full catalog, or `agent-preflight explain <rule-id>` for one rule with its upstream reference. See [docs/rules.md](docs/rules.md) or the searchable [docs site](https://amirhosseing.github.io/agent-preflight/).
+Run `agent-preflight rules` for the full catalog (20 check rules plus the graph,
+trust, assertion, egress and policy rule families), or
+`agent-preflight explain <rule-id>` for one rule with its upstream reference. See
+[docs/rules.md](docs/rules.md) or the searchable [docs site](https://amirhosseing.github.io/agent-preflight/).
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `check` | Configuration and agent-settings findings (the CI gate) |
+| `graph` | Capability graph, blast-radius risks, `-diff` and `-assert` |
+| `inventory` | AI-BOM in CycloneDX 1.6 or SPDX 2.3, with `-merge` and `-diff` |
+| `trust` | MCP trust, tool poisoning, schema drift, opt-in `-online` provenance |
+| `egress` | Allowlist plus Cilium, Envoy, Squid, NGINX, k8s, AWS, Rego and smoke output |
+| `artifacts` | Local secret and PII scan of AI tool data, masked previews |
+| `fix` | Conservative fixes, dry run by default, `-write` opt-in |
+| `policy` | Org policy evaluation, SARIF and mapped-evidence packs |
+| `baseline` | Expiring baselines for accepted findings |
+| `doctor` | Show what would be discovered and parsed |
+| `rules` / `explain` | Rule catalog and per-rule documentation |
+| `schema` / `completions` | Published JSON Schemas and shell completion |
 
 ## Quick start
 
@@ -149,21 +169,33 @@ Agent Preflight also turns the same discovered configs into planning artifacts.
 ![Agent Preflight planning commands](docs/assets/terminal-planning.png)
 
 **Capability graph and blast radius** — see what each server can actually reach,
-then render it as text, Markdown, JSON or a standalone HTML report:
+then render it as text, Markdown, JSON, SARIF or a standalone interactive HTML
+report with client-side filtering:
 
 ```sh
 agent-preflight graph -path . -format html -output agent-graph.html
 agent-preflight graph -path . -format markdown
+agent-preflight graph -path . -diff .agent-graph.json -format markdown   # PR diff
+agent-preflight graph -path . -assert no-agent-reads-ssh,no-broad-roots
+```
+
+Store a baseline once, then diff it in pull requests:
+
+```sh
+agent-preflight graph -path . -format json -output .agent-graph.json
 ```
 
 ![Agent capability graph with blast-radius risks and capability badges](docs/assets/capability-graph.png)
 
 **AI-BOM / asset inventory** — emit a deterministic CycloneDX 1.6 BOM with
-agents, MCP servers, package purls and model references:
+stable `bom-ref`s, suppliers, models, datasets, tools and licenses, or an SPDX
+2.3 document:
 
 ```sh
 agent-preflight inventory -path . -format cyclonedx -output ai-bom.cdx.json
-agent-preflight inventory -path . -format markdown
+agent-preflight inventory -path . -format spdx -output ai-bom.spdx.json
+agent-preflight inventory -path . -format cyclonedx -merge preflight-report.json
+agent-preflight inventory -path . -format markdown -diff ai-bom.cdx.json
 ```
 
 **MCP trust review** — unpinned or untrusted launch sources, shell-wrapped
@@ -172,22 +204,103 @@ code, hidden Unicode, instruction-like tool text and schema drift:
 ```sh
 agent-preflight trust -path . -write-baseline .agent-trust.json
 agent-preflight trust -path . -baseline .agent-trust.json
+agent-preflight trust -path . -baseline .agent-trust.json -diff      # drift comment
 ```
 
-**Egress policy generation** — derive an allowlist and a Cilium FQDN policy:
+Registry provenance and publisher checks need an explicit opt-in:
+
+```sh
+agent-preflight trust -path . -online -baseline .agent-trust.json -write-baseline .agent-trust.json
+```
+
+**Egress policy generation** — derive an allowlist and policies for Cilium,
+Envoy, Squid, NGINX, Kubernetes NetworkPolicy, AWS Network Firewall, AWS
+security groups, plus OPA/conftest tests and a smoke script:
 
 ```sh
 agent-preflight egress -path . -format cilium -namespace agents -output egress.yaml
+agent-preflight egress -path . -format envoy -output envoy-clusters.yaml
+agent-preflight egress -path . -format rego -output policy_test.rego
 agent-preflight egress -path . -format allowlist
 ```
 
-**Local artifact scan** — find secrets left in AI tool transcripts, logs and
-caches. Everything stays local and previews are masked:
+CIDR-only formats (`k8s`, `aws-sg`) need DNS resolution, which is opt-in:
+
+```sh
+agent-preflight egress -path . -format k8s -resolve -namespace agents
+```
+
+**Local artifact scan** — find secrets and PII left in AI tool transcripts, logs
+and caches. Everything stays local, previews are masked, and full values are
+never printed:
 
 ```sh
 agent-preflight artifacts
 agent-preflight artifacts -path ~/.claude,~/.codex -format markdown
+agent-preflight artifacts -include '**/*.jsonl' -exclude '**/logs/**'
+agent-preflight artifacts -no-pii
 ```
+
+**Conservative fixes** — plan or apply deterministic changes such as pinning a
+version, switching a remote server to HTTPS and narrowing wildcard permissions.
+Dry run is the default; `-write` is opt-in:
+
+```sh
+agent-preflight fix -path .                 # unified diff, nothing written
+agent-preflight fix -path . -format json    # machine-readable plan with fingerprints
+agent-preflight fix -path . -write          # apply after review
+```
+
+## Organization policy and evidence
+
+Evaluate one policy file against check, graph and trust output:
+
+```yaml
+# .agent-policy.yaml
+version: 1
+owner: "@platform-security"
+failOn: warning
+allowedRegistries:
+  - registry.npmjs.org
+  - registry-1.docker.io
+bannedCapabilities:
+  - ssh
+  - cloud-credentials
+assertions:
+  - no-agent-reads-ssh
+  - no-broad-roots
+rules:
+  "graph/*":
+    severity: warning
+  "graph/plaintext-egress":
+    severity: ignore
+```
+```sh
+agent-preflight policy -path .
+agent-preflight policy -path . -format sarif -output agent-preflight.sarif
+agent-preflight policy -path . -format evidence -output evidence.json
+agent-preflight policy -path . -format markdown -output evidence.md
+```
+
+Policy findings carry owners, expiry and **mapped evidence** to control
+objectives (CIS v8, SOC 2, PCI DSS 4.0, EU AI Act). Output states explicitly that
+this is not a certification or audit opinion; see
+[docs/adopting.md](docs/adopting.md).
+
+## JSON Schemas and shell completion
+
+Published schemas let you validate output in your own tooling:
+
+```sh
+agent-preflight schema                       # all schemas
+agent-preflight schema graph inventory       # selected schemas
+agent-preflight version -format json
+agent-preflight completions bash             # bash, zsh, fish or powershell
+```
+
+Schemas are served at
+`https://amirhosseing.github.io/agent-preflight/schemas/<name>.schema.json`
+and are also embedded in the binary.
 
 ## Baseline for existing findings
 
@@ -202,9 +315,9 @@ agent-preflight baseline -prune .agent-preflight-baseline.json -output .agent-pr
 ## GitHub Action
 
 Available on the [GitHub Marketplace](https://github.com/marketplace/actions/agent-preflight-security).
-Use `@v0` for the latest 0.x release, or pin an exact tag such as `@v0.3.0`.
+Use `@v0` for the latest stable release, or pin an exact tag such as `@v1.0.0`.
 
-Docker action (Linux runners):
+Docker action (Linux runners), any command via the `command` input:
 
 ```yaml
 name: Agent security preflight
@@ -222,6 +335,7 @@ jobs:
       - id: preflight
         uses: Amirhosseing/agent-preflight@v0
         with:
+          command: check
           path: .
           fail-on: error
           sarif-output: agent-preflight.sarif
@@ -232,8 +346,22 @@ jobs:
           sarif_file: ${{ steps.preflight.outputs.sarif-file }}
 ```
 
-Composite action (Linux, macOS and Windows runners; no Docker), with an
-optional sticky pull request comment:
+Capability-graph diff with policy assertions:
+
+```yaml
+steps:
+  - uses: actions/checkout@v4
+  - id: graph
+    uses: Amirhosseing/agent-preflight@v0
+    with:
+      command: graph
+      diff: .agent-graph.json
+      assert: no-agent-reads-ssh,no-broad-roots
+      format: markdown
+```
+
+Composite action (Linux, macOS and Windows runners; no Docker) with a sticky
+pull request comment that works for every command:
 
 ```yaml
 permissions:
@@ -244,13 +372,32 @@ steps:
   - uses: actions/checkout@v4
   - uses: Amirhosseing/agent-preflight/composite@v0
     with:
-      path: .
+      command: trust
+      baseline: .agent-trust.json
+      diff: "true"
       comment: "true"
       fail-on: error
 ```
 
-Inputs: `path`, `home`, `baseline`, `fail-on`, `format`, `sarif-output`, `github-summary`, `github-output`, `annotations`, `allow-empty`, `exclude`, `changed-only`, `since`; composite adds `comment`.
-Outputs: `findings`, `errors`, `warnings`, `notes`, `files`, `sarif-file`.
+Suite action — check, graph, inventory, trust and egress in one step with a
+combined comment (`Amirhosseing/agent-preflight/suite@v0`):
+
+```yaml
+steps:
+  - uses: actions/checkout@v4
+  - uses: Amirhosseing/agent-preflight/suite@v0
+    with:
+      egress-format: cilium
+      comment: "true"
+```
+
+Inputs: `command`, `path`, `home`, `baseline`, `fail-on`, `format`, `output`,
+`sarif-output`, `diff`, `assert`, `policy`, `online`, `resolve`, `namespace`,
+`selector`, `fix-write`, `artifact-path`, `include`, `exclude`, `no-pii`,
+`changed-only`, `since`, `github-summary`, `github-output`, `annotations`,
+`allow-empty`; composite adds `comment`.
+Outputs: `findings`, `errors`, `warnings`, `notes`, `files`, `sarif-file`,
+`exit-code`, `command`.
 
 The action emits inline GitHub annotations for findings by default.
 
@@ -273,9 +420,11 @@ sha256sum -c SHA256SUMS --ignore-missing
 ```yaml
 repos:
   - repo: https://github.com/Amirhosseing/agent-preflight
-    rev: v0.3.0
+    rev: v1.0.0
     hooks:
-      - id: agent-preflight
+      - id: agent-preflight           # check
+      - id: agent-preflight-trust     # trust review against .agent-trust.json
+      - id: agent-preflight-artifacts # local artifact scan (opt in per machine)
 ```
 
 ## Example
@@ -290,11 +439,14 @@ It reports the metadata-service URL, plaintext token, unpinned package, unrestri
 
 ## Design and scope
 
-- **Offline and read-only.** No network, no MCP server launch, no hook execution.
-- **Config, not content.** Agent Preflight validates deployment/settings structure. It does not scan skill prose or package code for malware; use it alongside SkillSpector, Snyk Agent Scan, Cisco MCP Scanner or a runtime firewall.
+- **Offline and read-only by default.** No network, no MCP server launch, no
+  hook execution. Only `trust -online` (registry lookups) and
+  `egress -resolve` (DNS) may use the network, and only when you pass the flag.
+- **Config, not content.** Agent Preflight validates deployment/settings structure. It does not scan skill prose or package code for malware; use it alongside SkillSpector, Snyk Agent Scan, Cisco MCP Scanner or a runtime firewall. See [docs/comparison.md](docs/comparison.md) and [docs/threat-model.md](docs/threat-model.md).
 - **Deterministic rules with provenance.** Every finding points to the offending setting and suggests a concrete fix.
-- **Baselines and CI-native output.** SARIF, Code Climate, GitHub annotations and expiring baselines.
-- **No remote secrets needed.** Values using `${ENV}`, `env:`, `file://` or `/run/secrets/` are treated as dynamic references.
+- **Baselines, diffs and CI-native output.** SARIF, Code Climate, PR diffs, GitHub annotations and expiring baselines.
+- **No remote secrets needed.** Values using `${ENV}`, `env:`, `file://` or `/run/secrets/` are treated as dynamic references, and resolved values never appear in reports.
+- **Pinned, signed releases.** Every release ships checksums, a cosign signature bundle, build provenance and a CycloneDX SBOM.
 
 ## Development
 

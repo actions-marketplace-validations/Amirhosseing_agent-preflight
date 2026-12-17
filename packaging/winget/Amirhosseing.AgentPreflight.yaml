@@ -1,0 +1,47 @@
+﻿# Created with wingetcreate. The release workflow refreshes PackageVersion,
+# InstallerUrl and InstallerSha256 from SHA256SUMS via scripts/update_packaging.py.
+PackageIdentifier: Amirhosseing.AgentPreflight
+PackageVersion: 1.0.1
+PackageLocale: en-US
+Publisher: Amirhosseing
+PublisherUrl: https://github.com/Amirhosseing
+PublisherSupportUrl: https://github.com/Amirhosseing/agent-preflight/issues
+PackageName: Agent Preflight
+PackageUrl: https://github.com/Amirhosseing/agent-preflight
+License: MIT
+LicenseUrl: https://github.com/Amirhosseing/agent-preflight/blob/main/LICENSE
+ShortDescription: Offline security preflight for AI agent and MCP configuration
+Description: >-
+  Agent Preflight validates Claude Code, Claude Desktop, Cursor, VS Code, Codex,
+  Gemini CLI, Cline, Windsurf, Zed, Continue, Kiro, Amazon Q, Roo Code and
+  OpenCode configuration before agents or MCP servers run. It checks capability
+  graphs, AI-BOMs, MCP trust, egress policy, local artifact secrets and org
+  policy without starting a server, executing a hook or making a network
+  request.
+Moniker: agent-preflight
+Tags:
+  - security
+  - ai
+  - mcp
+  - agents
+  - devsecops
+  - sbom
+ReleaseNotesUrl: https://github.com/Amirhosseing/agent-preflight/releases/latest
+Documentations:
+  - DocumentLabel: Documentation
+    DocumentUrl: https://amirhosseing.github.io/agent-preflight/
+Installers:
+  - Architecture: x64
+    InstallerType: portable
+    InstallerUrl: https://github.com/Amirhosseing/agent-preflight/releases/download/v1.0.1/agent-preflight_1.0.1_windows_amd64.exe
+    InstallerSha256: 2eadefe06b71228c40c360638a44543baee812361dd70f6352bbc2af3cc37638
+    Commands:
+      - agent-preflight
+  - Architecture: arm64
+    InstallerType: portable
+    InstallerUrl: https://github.com/Amirhosseing/agent-preflight/releases/download/v1.0.1/agent-preflight_1.0.1_windows_arm64.exe
+    InstallerSha256: 55cc0d40834a7642bf31b35f6883700fce495871d58963b17cc030646b2c865c
+    Commands:
+      - agent-preflight
+ManifestType: singleton
+ManifestVersion: 1.6.0

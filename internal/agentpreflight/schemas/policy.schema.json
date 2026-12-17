@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://amirhosseing.github.io/agent-preflight/schemas/policy.schema.json",
+  "title": "Agent Preflight org policy output",
+  "type": "object",
+  "required": ["target", "policy", "passed", "findings"],
+  "properties": {
+    "target": {"type": "string"},
+    "policy": {"type": "string"},
+    "passed": {"type": "boolean"},
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rule", "severity", "message"],
+        "properties": {
+          "rule": {"type": "string"},
+          "severity": {"enum": ["error", "warning", "note"]},
+          "file": {"type": "string"},
+          "server": {"type": "string"},
+          "message": {"type": "string"},
+          "suggestion": {"type": "string"},
+          "owner": {"type": "string"},
+          "expires": {"type": "string"},
+          "controls": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "overrides": {"type": "array", "items": {"type": "string"}}
+  }
+}

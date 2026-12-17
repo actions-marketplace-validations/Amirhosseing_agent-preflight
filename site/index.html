@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Agent Preflight — offline security checks for AI agents and MCP</title>
-  <meta name="description" content="Offline config preflight for AI coding agents and MCP servers. 20 rules, zero execution, zero network.">
+  <meta name="description" content="Offline config preflight for AI coding agents and MCP servers. Config checks, capability graph diffs, AI-BOM, trust review, egress policy, artifact scan, conservative fixes and org policy evidence. Zero execution, zero network by default.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,7 +13,8 @@
     <a class="brand" href="#top">Agent Preflight</a>
     <nav>
       <a href="#catalog">Rules</a>
-      <a href="#planning">Planning</a>
+      <a href="#planning">Capabilities</a>
+      <a href="#schemas">Schemas</a>
       <a href="https://github.com/marketplace/actions/agent-preflight-security">Marketplace</a>
       <a href="https://github.com/Amirhosseing/agent-preflight">GitHub</a>
       <a href="https://github.com/Amirhosseing/agent-preflight-demo">Demo</a>
@@ -26,47 +27,69 @@
     <div>
       <p class="eyebrow">Offline · read-only · zero execution</p>
       <h1>Catch dangerous agent and MCP configs before they run.</h1>
-      <p class="lede">Agent Preflight inspects Claude Code, Claude Desktop, Cursor, VS Code, Codex, Gemini CLI and Cline/Windsurf configuration. It finds unsafe transports, plaintext secrets, unpinned launches, broad filesystem access and bypassed approvals — without starting a server or making a network request.</p>
+      <p class="lede">Agent Preflight inspects Claude Code, Claude Desktop, Cursor, VS Code, Codex, Gemini CLI, Cline, Windsurf, Zed, Continue, Kiro, Amazon Q, Roo Code and OpenCode configuration. It finds unsafe transports, plaintext secrets, unpinned launches, broad filesystem access and bypassed approvals — without starting a server or making a network request.</p>
       <div class="actions">
         <a class="btn primary" href="https://github.com/Amirhosseing/agent-preflight">View source</a>
-        <a class="btn" href="https://github.com/Amirhosseing/agent-preflight/releases/latest">Download v0.3.0</a>
+        <a class="btn" href="https://github.com/Amirhosseing/agent-preflight/releases/latest">Download v1.0.0</a>
       </div>
-      <pre class="install"><code>go install github.com/Amirhosseing/agent-preflight/cmd/agent-preflight@v0.3.0
+      <pre class="install"><code>go install github.com/Amirhosseing/agent-preflight/cmd/agent-preflight@v1.0.0
 agent-preflight check -path .</code></pre>
-      <p class="install-alt">Also available via <a href="https://github.com/Amirhosseing/agent-preflight/blob/main/packaging/README.md">Homebrew, Scoop, or install scripts</a>.</p>
+      <p class="install-alt">Also available via <a href="https://github.com/Amirhosseing/agent-preflight/blob/main/packaging/README.md">Homebrew, Scoop, winget, Nix, or install scripts</a>.</p>
     </div>
     <img class="hero-img" src="assets/social-preview.png" alt="Agent Preflight terminal demo">
   </section>
   <section class="wrap stats">
-    <div><strong id="stat-rules">20</strong><span>rules</span></div>
+    <div><strong id="stat-rules">20</strong><span>config checks</span></div>
+    <div><strong id="stat-feature-rules">34</strong><span>graph/trust/policy rules</span></div>
     <div><strong>14</strong><span>agent config formats</span></div>
-    <div><strong>0</strong><span>network calls</span></div>
-    <div><strong>v0.3.0</strong><span>latest release</span></div>
+    <div><strong>0</strong><span>network calls by default</span></div>
+    <div><strong>v1.0.0</strong><span>latest release</span></div>
   </section>
   <section class="wrap" id="planning">
     <div class="section-head">
       <h2>Beyond checks</h2>
-      <p>Turn the same configs into capability graphs, AI-BOMs, trust reviews and egress policies.</p>
+      <p>Turn the same configs into diffable capability graphs, AI-BOMs, trust reviews, egress policies, fixes and audit evidence.</p>
     </div>
     <pre class="install"><code>agent-preflight graph -format html -output agent-graph.html
+agent-preflight graph -diff .agent-graph.json -assert no-agent-reads-ssh
 agent-preflight inventory -format cyclonedx -output ai-bom.cdx.json
-agent-preflight trust -baseline .agent-trust.json
+agent-preflight inventory -format spdx -output ai-bom.spdx.json
+agent-preflight trust -baseline .agent-trust.json -diff
 agent-preflight egress -format cilium -output egress.yaml
-agent-preflight artifacts</code></pre>
+agent-preflight egress -format envoy -output envoy-clusters.yaml
+agent-preflight artifacts -format markdown
+agent-preflight fix -format diff
+agent-preflight policy -format evidence -output evidence.json</code></pre>
+  </section>
+  <section class="wrap" id="schemas">
+    <div class="section-head">
+      <h2>Published schemas</h2>
+      <p>Validate reports in your own tooling. Schemas ship in the binary and are served here.</p>
+    </div>
+    <ul class="schema-list">
+      <li><a href="schemas/graph.schema.json">graph.schema.json</a></li>
+      <li><a href="schemas/inventory.schema.json">inventory.schema.json</a></li>
+      <li><a href="schemas/trust.schema.json">trust.schema.json</a></li>
+      <li><a href="schemas/egress.schema.json">egress.schema.json</a></li>
+      <li><a href="schemas/policy.schema.json">policy.schema.json</a></li>
+      <li><a href="schemas/index.json">index.json</a></li>
+    </ul>
   </section>
   <section class="wrap" id="catalog">
     <div class="section-head">
       <h2>Rule catalog</h2>
-      <p>Search MCP and agent-configuration checks, or run <code>agent-preflight rules</code> locally.</p>
+      <p>Search configuration checks and derived rule families, or run <code>agent-preflight rules</code> locally.</p>
     </div>
     <div class="filters">
       <input id="search" type="search" placeholder="Search rules, e.g. metadata, token, permissions…" autocomplete="off">
-      <select id="category"><option value="">All categories</option><option value="mcp">MCP</option><option value="agent">Agent settings</option></select>
+      <select id="category">
+        <option value="">All categories</option>
+      </select>
     </div>
     <div id="results" class="results" aria-live="polite"></div>
   </section>
 </main>
-<footer class="wrap"><p>MIT-licensed · <a href="https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md">Full rule catalog</a> · <a href="https://github.com/Amirhosseing/agent-preflight">Source</a></p></footer>
+<footer class="wrap"><p>MIT-licensed · <a href="https://github.com/Amirhosseing/agent-preflight/blob/main/docs/rules.md">Full rule catalog</a> · <a href="https://github.com/Amirhosseing/agent-preflight/blob/main/docs/adopting.md">Adoption guide</a> · <a href="https://github.com/Amirhosseing/agent-preflight/blob/main/docs/threat-model.md">Threat model</a> · <a href="https://github.com/Amirhosseing/agent-preflight">Source</a></p></footer>
 <script src="app.js"></script>
 </body>
 </html>

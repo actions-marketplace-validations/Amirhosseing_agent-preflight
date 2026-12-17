@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FORMULA = ROOT / "Formula" / "agent-preflight.rb"
 BUCKET = ROOT / "bucket" / "agent-preflight.json"
+WINGET = ROOT / "packaging" / "winget" / "Amirhosseing.AgentPreflight.yaml"
 REPO = "Amirhosseing/agent-preflight"
 ASSETS = [
     "agent-preflight_{v}_darwin_amd64",
@@ -58,6 +59,44 @@ def render_bucket(text: str, version: str, sums: dict[str, str]) -> str:
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
 
+def render_winget(text: str, version: str, sums: dict[str, str]) -> str:
+    lines = text.splitlines()
+    out = []
+    pending = ""
+    for line in lines:
+        if line.startswith("PackageVersion:"):
+            line = f"PackageVersion: {version}"
+        elif "releases/download/v" in line and "windows_" in line:
+            line = re.sub(r"releases/download/v[^/]+/", f"releases/download/v{version}/", line)
+            line = re.sub(r"agent-preflight_[0-9A-Za-z.+-]+_windows_", f"agent-preflight_{version}_windows_", line)
+            if ".exe" in line:
+                pending = line.strip().split("/")[-1]
+        elif line.strip().startswith("InstallerSha256:") and pending:
+            asset = pending
+            if asset not in sums:
+                raise SystemExit(f"missing checksum for {asset}")
+            indent = line[: len(line) - len(line.lstrip())]
+            line = f"{indent}InstallerSha256: {sums[asset]}"
+            pending = ""
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
+def update_manifest(path: Path, renderer, version: str, sums: dict[str, str], check: bool) -> bool:
+    if not path.exists():
+        return True
+    current = path.read_text(encoding="utf-8")
+    updated = renderer(current, version, sums)
+    if check:
+        if current != updated:
+            print(f"{path} is out of date for v{version}", file=sys.stderr)
+            return False
+        return True
+    path.write_text(updated, encoding="utf-8", newline="\n")
+    print(f"updated {path.relative_to(ROOT)} for v{version}")
+    return True
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--version", required=True)
@@ -70,16 +109,13 @@ def main() -> int:
     if missing:
         print("SHA256SUMS is missing: " + ", ".join(missing), file=sys.stderr)
         return 2
-    for path, renderer in ((FORMULA, render_formula), (BUCKET, render_bucket)):
-        current = path.read_text(encoding="utf-8")
-        updated = renderer(current, version, sums)
-        if args.check:
-            if current != updated:
-                print(f"{path} is out of date for v{version}", file=sys.stderr)
-                return 1
-        else:
-            path.write_text(updated, encoding="utf-8", newline="\n")
-            print(f"updated {path.relative_to(ROOT)} for v{version}")
+    for path, renderer in (
+        (FORMULA, render_formula),
+        (BUCKET, render_bucket),
+        (WINGET, render_winget),
+    ):
+        if not update_manifest(path, renderer, version, sums, args.check):
+            return 1
     return 0
 
 

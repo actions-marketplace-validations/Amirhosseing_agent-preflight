@@ -1,0 +1,42 @@
+# Azure Pipelines: offline agent/MCP preflight gate.
+
+trigger:
+  - main
+
+pr:
+  - main
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - script: |
+      curl -fsSL https://raw.githubusercontent.com/Amirhosseing/agent-preflight/main/scripts/install.sh \
+        | AGENT_PREFLIGHT_INSTALL_DIR="$(Agent.TempDirectory)/agent-preflight-bin" sh
+      echo "##vso[task.prependpath]$(Agent.TempDirectory)/agent-preflight-bin"
+      agent-preflight version
+    displayName: Install agent-preflight
+
+  - script: |
+      agent-preflight check -path . -fail-on error -format sarif -output agent-preflight.sarif
+    displayName: Agent Preflight check
+    continueOnError: true
+    name: apCheck
+
+  - script: |
+      agent-preflight graph -path . -format markdown -output agent-graph.md
+      agent-preflight inventory -path . -format cyclonedx -output ai-bom.cdx.json
+      agent-preflight policy -path . -config .agent-policy.yaml -format markdown -output evidence.md || true
+    displayName: Capability graph, AI-BOM and policy evidence
+    condition: succeededOrFailed()
+
+  - task: PublishBuildArtifacts@1
+    condition: succeededOrFailed()
+    inputs:
+      PathtoPublish: "$(System.DefaultWorkingDirectory)"
+      ArtifactName: agent-preflight
+      publishLocation: Container
+
+  - script: exit $(apCheck.exitCode)
+    displayName: Propagate agent-preflight result
+    condition: always()

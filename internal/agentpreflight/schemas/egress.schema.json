@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://amirhosseing.github.io/agent-preflight/schemas/egress.schema.json",
+  "title": "Agent Preflight egress report",
+  "type": "object",
+  "required": ["target", "hosts"],
+  "properties": {
+    "target": {"type": "string"},
+    "hosts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["host", "ports", "schemes", "servers", "sensitive"],
+        "properties": {
+          "host": {"type": "string"},
+          "ports": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 65535}},
+          "schemes": {"type": "array", "items": {"type": "string"}},
+          "servers": {"type": "array", "items": {"type": "string"}},
+          "sensitive": {"type": "boolean"}
+        }
+      }
+    },
+    "risks": {"type": "array", "items": {"type": "string"}}
+  }
+}

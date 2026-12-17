@@ -1,0 +1,233 @@
+name: Agent Preflight Suite
+description: Run check, capability graph, inventory, trust, egress and artifact scans in one step and post a combined sticky pull request comment
+author: Amir Ghasemi
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  path:
+    description: Repository, directory or config file to scan
+    required: false
+    default: "."
+  fail-on:
+    description: Exit non-zero when check findings reach this severity (error, warning, note, none)
+    required: false
+    default: "error"
+  baseline:
+    description: Optional JSON baseline of accepted check findings
+    required: false
+    default: ""
+  sarif-output:
+    description: Path for the combined SARIF file; empty to skip
+    required: false
+    default: "agent-preflight.sarif"
+  outputs-dir:
+    description: Directory for graph, inventory, trust and egress reports
+    required: false
+    default: "agent-preflight-reports"
+  graph-format:
+    description: Format for the capability graph, inventory and trust reports
+    required: false
+    default: "markdown"
+  egress-format:
+    description: Format for the egress policy (markdown, cilium, allowlist, envoy, squid, nginx, k8s, aws-firewall, rego, smoke)
+    required: false
+    default: "markdown"
+  artifacts:
+    description: Also scan local AI tool data directories for secrets and PII on the runner
+    required: false
+    default: "false"
+  artifact-path:
+    description: Comma-separated directories to scan for artifacts
+    required: false
+    default: ""
+  no-pii:
+    description: Report secrets only and skip PII patterns
+    required: false
+    default: "false"
+  namespace:
+    description: Namespace for egress cilium/k8s policies
+    required: false
+    default: "default"
+  resolve:
+    description: "Explicitly allow DNS lookups for egress -resolve"
+    required: false
+    default: "false"
+  comment:
+    description: Post or update a combined sticky pull request comment
+    required: false
+    default: "true"
+  github-summary:
+    description: Append the combined report to the GitHub step summary
+    required: false
+    default: "true"
+
+outputs:
+  errors:
+    description: Number of check error findings
+    value: ${{ steps.check.outputs.errors }}
+  warnings:
+    description: Number of check warning findings
+    value: ${{ steps.check.outputs.warnings }}
+  notes:
+    description: Number of check note findings
+    value: ${{ steps.check.outputs.notes }}
+  servers:
+    description: Number of MCP servers discovered
+    value: ${{ steps.graph.outputs.servers }}
+  exit-code:
+    description: Exit code of the check step (0, 1 or 2)
+    value: ${{ steps.check.outputs.exit-code }}
+  report-file:
+    description: Path to the combined Markdown report
+    value: ${{ steps.combine.outputs.report-file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install agent-preflight (Linux/macOS)
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        repo="${{ github.action_repository }}"
+        ref="${{ github.action_ref }}"
+        if [ -z "$repo" ]; then repo="Amirhosseing/agent-preflight"; fi
+        if [ -z "$ref" ]; then ref="main"; fi
+        curl -fsSL "https://raw.githubusercontent.com/$repo/$ref/scripts/install.sh" \
+          | AGENT_PREFLIGHT_INSTALL_DIR="$RUNNER_TEMP/agent-preflight-bin" sh
+        echo "$RUNNER_TEMP/agent-preflight-bin" >> "$GITHUB_PATH"
+    - name: Install agent-preflight (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $repo = "${{ github.action_repository }}"
+        $ref = "${{ github.action_ref }}"
+        if (-not $repo) { $repo = "Amirhosseing/agent-preflight" }
+        if (-not $ref) { $ref = "main" }
+        $dir = Join-Path $env:RUNNER_TEMP "agent-preflight-bin"
+        $script = Join-Path $env:RUNNER_TEMP "install.ps1"
+        Invoke-WebRequest "https://raw.githubusercontent.com/$repo/$ref/scripts/install.ps1" -OutFile $script -UseBasicParsing
+        & $script -InstallDir $dir
+        Add-Content -Path $env:GITHUB_PATH -Value $dir
+    - name: Prepare report directory
+      shell: bash
+      run: mkdir -p "${{ inputs.outputs-dir }}"
+    - name: Check
+      id: check
+      shell: bash
+      continue-on-error: true
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_SARIF_OUTPUT: ${{ inputs.sarif-output }}
+      run: |
+        set -uo pipefail
+        args=(check -path "$INPUT_PATH" -format markdown -fail-on "$INPUT_FAIL_ON" -github-summary -github-output)
+        if [ -n "${INPUT_BASELINE:-}" ]; then args+=(-baseline "$INPUT_BASELINE"); fi
+        if [ -n "${INPUT_SARIF_OUTPUT:-}" ]; then args+=(-sarif-output "$INPUT_SARIF_OUTPUT"); fi
+        agent-preflight "${args[@]}" > "${{ inputs.outputs-dir }}/check.md"
+        code=$?
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        exit $code
+    - name: Capability graph
+      id: graph
+      shell: bash
+      continue-on-error: true
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FORMAT: ${{ inputs.graph-format }}
+      run: |
+        set -uo pipefail
+        agent-preflight graph -path "$INPUT_PATH" -format "$INPUT_FORMAT" -fail-on none \
+          > "${{ inputs.outputs-dir }}/graph.md"
+        agent-preflight graph -path "$INPUT_PATH" -format json -fail-on none -output "${{ inputs.outputs-dir }}/graph.json"
+        servers="$(grep -o '"name"' "${{ inputs.outputs-dir }}/graph.json" | wc -l | tr -d ' ')"
+        echo "servers=$servers" >> "$GITHUB_OUTPUT"
+    - name: Inventory
+      shell: bash
+      continue-on-error: true
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+      run: |
+        agent-preflight inventory -path "$INPUT_PATH" -format markdown > "${{ inputs.outputs-dir }}/inventory.md"
+        agent-preflight inventory -path "$INPUT_PATH" -format cyclonedx -output "${{ inputs.outputs-dir }}/ai-bom.cdx.json"
+        agent-preflight inventory -path "$INPUT_PATH" -format spdx -output "${{ inputs.outputs-dir }}/ai-bom.spdx.json"
+    - name: Trust review
+      shell: bash
+      continue-on-error: true
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+      run: |
+        agent-preflight trust -path "$INPUT_PATH" -format markdown -fail-on none > "${{ inputs.outputs-dir }}/trust.md"
+    - name: Egress policy
+      shell: bash
+      continue-on-error: true
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FORMAT: ${{ inputs.egress-format }}
+        INPUT_NAMESPACE: ${{ inputs.namespace }}
+        INPUT_RESOLVE: ${{ inputs.resolve }}
+      run: |
+        args=(egress -path "$INPUT_PATH" -format "$INPUT_FORMAT" -namespace "$INPUT_NAMESPACE")
+        if [ "$INPUT_RESOLVE" = "true" ]; then args+=(-resolve); fi
+        agent-preflight "${args[@]}" > "${{ inputs.outputs-dir }}/egress.out"
+        agent-preflight egress -path "$INPUT_PATH" -format markdown > "${{ inputs.outputs-dir }}/egress.md"
+    - name: Artifact scan
+      if: inputs.artifacts == 'true'
+      shell: bash
+      continue-on-error: true
+      env:
+        INPUT_PATH: ${{ inputs.artifact-path }}
+        INPUT_NO_PII: ${{ inputs.no-pii }}
+      run: |
+        args=(artifacts -format markdown -fail-on none)
+        if [ -n "${INPUT_PATH:-}" ]; then args+=(-path "$INPUT_PATH"); fi
+        if [ "$INPUT_NO_PII" = "true" ]; then args+=(-no-pii); fi
+        agent-preflight "${args[@]}" > "${{ inputs.outputs-dir }}/artifacts.md"
+    - name: Combine reports
+      id: combine
+      shell: bash
+      env:
+        OUTPUT_DIR: ${{ inputs.outputs-dir }}
+      run: |
+        set -uo pipefail
+        out="$OUTPUT_DIR/suite.md"
+        {
+          printf '<!-- agent-preflight-report -->\n\n'
+          printf '## Agent Preflight suite\n\n'
+          for f in check graph inventory trust egress artifacts; do
+            if [ -s "$OUTPUT_DIR/$f.md" ]; then
+              printf '\n---\n\n'
+              cat "$OUTPUT_DIR/$f.md"
+            fi
+          done
+        } > "$out"
+        echo "report-file=$out" >> "$GITHUB_OUTPUT"
+        if [ "${{ inputs.github-summary }}" = "true" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          cat "$out" >> "$GITHUB_STEP_SUMMARY"
+        fi
+    - name: Comment on pull request
+      if: always() && inputs.comment == 'true' && github.event.pull_request.number != ''
+      shell: bash
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        REPORT_FILE: ${{ inputs.outputs-dir }}/suite.md
+      run: |
+        if [ ! -s "$REPORT_FILE" ]; then
+          echo "No report to comment." >&2
+          exit 0
+        fi
+        id="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --jq '.[] | select(.body | contains("<!-- agent-preflight-report -->")) | .id' | head -n1)"
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f "body=$(cat "$REPORT_FILE")" >/dev/null
+        else
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f "body=$(cat "$REPORT_FILE")" >/dev/null
+        fi
+    - name: Propagate findings
+      if: steps.check.outputs.exit-code != '0'
+      shell: bash
+      run: exit "${{ steps.check.outputs.exit-code }}"
