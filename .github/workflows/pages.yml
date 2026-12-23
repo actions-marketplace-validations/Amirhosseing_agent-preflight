@@ -35,7 +35,7 @@ jobs:
         run: |
           go build -o "$RUNNER_TEMP/agent-preflight" ./cmd/agent-preflight
           python3 scripts/build_site.py --binary "$RUNNER_TEMP/agent-preflight"
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v3.0.6
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v3.0.6
         with:
           path: site
 
